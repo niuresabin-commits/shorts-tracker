@@ -1,0 +1,27 @@
+/* Everything on screen is computed from the events, never stored. */
+import {} from './events.js';
+const p2=n=>n<10?'0'+n:''+n;
+export const key=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+export const fk=k=>{const a=k.split('-');return new Date(+a[0],a[1]-1,+a[2])};
+export const ad=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+export const addk=(k,n)=>key(ad(fk(k),n));
+/* seconds per local day, per category. A span that crosses midnight is split between the days. An open span (no end) runs until `now`. */
+export function secondsByDay(log,now=Date.now()){
+  const out={};
+  log.live('span').forEach(e=>{
+    const end=e.end==null?now:e.end;if(!(end>e.start)||!isFinite(e.start)||!isFinite(end))return;
+    let x=new Date(e.start);x.setHours(0,0,0,0);
+    for(let guard=0;x.getTime()<end&&guard<400;x=ad(x,1),guard++){
+      const lo=Math.max(e.start,x.getTime()),hi=Math.min(end,ad(x,1).getTime());
+      if(hi>lo){const k=key(x),s=(hi-lo)/1000,o=out[k]||(out[k]={});o[e.cat]=(o[e.cat]||0)+s}}
+  });
+  return out;
+}
+export const totalSeconds=(byCat)=>Object.keys(byCat||{}).reduce((s,c)=>s+byCat[c],0);
+/* map category -> area using the latest config event */
+export function areaMap(log){const m={};log.live('config').sort((a,b)=>a.ts-b.ts).forEach(c=>(c.cats||[]).forEach(x=>{m[x.id]=x.area}));return m}
+export function secondsByDayArea(log,now){
+  const am=areaMap(log),byDay=secondsByDay(log,now),out={};
+  Object.keys(byDay).forEach(k=>{const o=out[k]={};Object.keys(byDay[k]).forEach(c=>{const a=am[c]||'other';o[a]=(o[a]||0)+byDay[k][c]})});
+  return out;
+}
