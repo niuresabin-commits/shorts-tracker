@@ -59,3 +59,10 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - Day 2's goal (goals, kinds of day, pace, timer, screens) was already done and logged earlier today; the build is ahead of the calendar (Day 6 scope reached).
 - Added today: forgotten-timer safety. A timer left running counts at most 12 hours until it is finished, and after 2 hours the screen says so and points to "I stopped earlier". Tested.
 - Still waiting on the owner: sync go-ahead (+ SQL) and approval for the Mac helper. Nothing downloaded, nothing private touched.
+
+## Mac helper prepared (16 Dec) — owner said "Yes, set it up" to preparing it
+- NOT installed anywhere (this build runs in the cloud, not on the owner's Mac). Written, tested and documented in `daily/helper/`; the owner installs it themselves with one command when they want to, and can see what it records first with `dt-check.sh`.
+- Design: built-in macOS tools only (`lsappinfo`, `ioreg`): no permission pop-ups, no admin password, no downloads. Records time | front app name | idle seconds, once a minute, to `~/.daily-tracker/samples.log` (30-day prune). No titles, URLs, files, screen or keystrokes. No network commands.
+- Output goes through the app's existing "calendar file" door as suggestions, so there is no new permission in the app and nothing counts until the owner presses Add. Blocks: 10+ minutes, gaps under 3 minutes bridged, idle over 2 minutes ignored, unfinished block held back (so re-importing never duplicates).
+- Tests (8): blocks/gaps/idle/unmapped/short, held-back open block, app names with spaces + Windows line endings in settings, exact UTC stamps on awkward dates (leap day, year end), stable output, end-to-end into the app's import, source scan (no network or snooping commands).
+- Not tested (needs a Mac): the sampler and the launchd install. Said so in the README.
