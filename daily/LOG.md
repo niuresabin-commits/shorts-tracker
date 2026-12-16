@@ -80,3 +80,9 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - One unexplained single failure of the random-clicking test (London run, passed on 3 full re-runs and 12 extra seeds under heavy load). Not reproduced; keep an eye on it in the Day 7 hunt.
 - `PHONE.md`: optional iPhone Shortcut recipe (arrive/leave link). Honest note in it: cannot be tested on an iPhone from here.
 - Tests: 103 passing in 4 time zones.
+
+## PREVIEW PUBLISHED (16 Dec, evening) — owner said "Yes, preview it"
+- Published ONLY the app's runtime files (index.html, main.js, style.css, sw.js, manifest, icons, core/*.js) to `main` as commit a812f42, under `daily/`. Nothing outside `daily/` changed (checked: 0 files). Docs, tests, LOG, PLAN, helper scripts and SQL stay on the `daily-tracker` branch only, because the repo is public.
+- Address: https://niuresabin-commits.github.io/shorts-tracker/daily/ (noindex). Could not be checked from the cloud session (host not allowed here); verified instead by loading the exact main checkout in a local browser: loads, no errors, no missing files.
+- On first open in the Chrome where the old tracker's data lives, it imports once (read-only, never writes sp5*). The iPhone has separate storage, so move history by backup file (Settings -> Download backup, AirDrop, Settings -> Restore backup).
+- Heads-up: do not use the old tracker's streak after the import snapshot; a re-import (merge) button is a possible next step.
