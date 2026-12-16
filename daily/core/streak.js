@@ -39,5 +39,5 @@ export function consistency(log,today,now=Date.now(),alpha=0.06){
     else{const st=dayState(log,d,today,cfg,sba,now);x=st==='kept'?1:st==='missed'?0:null}
     if(x===null)continue;score=alpha*x+(1-alpha)*score;seen++;
   }
-  return seen?Math.round(score*100):null;
+  return seen>=7?Math.round(score*100):null;   /* too little history to say anything honest */
 }

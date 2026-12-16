@@ -28,6 +28,8 @@ export class Log{
   /* edit = same id, higher revision */
   edit(id,patch,now=Date.now()){const cur=this.m.get(id);if(!cur||cur.del)return null;const e=Object.assign({},cur,patch,{id,kind:cur.kind,rev:(cur.rev||1)+1,ts:Math.max(now,cur.ts||0)});this.m.set(id,e);return e}
   remove(id,now=Date.now()){const cur=this.m.get(id);if(!cur||cur.del)return null;const e={id,kind:cur.kind,del:true,rev:(cur.rev||1)+1,ts:Math.max(now,cur.ts||0)};this.m.set(id,e);return e}
+  /* undo a delete: put the original back as a newer revision, so the undo syncs too */
+  restore(orig,now=Date.now()){const cur=this.m.get(orig.id);if(!cur||!cur.del)return null;const e=Object.assign({},orig,{rev:(cur.rev||1)+1,ts:Math.max(now,cur.ts||0)});delete e.del;this.m.set(orig.id,e);return e}
   get(id){const e=this.m.get(id);return e&&!e.del?e:null}
   all(){return[...this.m.values()]}                       /* including tombstones, for syncing */
   live(kind){const out=[];this.m.forEach(e=>{if(!e.del&&(!kind||e.kind===kind))out.push(e)});return out}

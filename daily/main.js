@@ -1,8 +1,156 @@
-import {firstRun,saveLog} from './core/store.js';
-const out=document.getElementById('out');
+import {firstRun,loadLog,saveLog,K} from './core/store.js';
+import {ensureCats} from './core/cats.js';
+import {getConfig,setMode,dayMode} from './core/config.js';
+import {planFor} from './core/plan.js';
+import {streak,consistency} from './core/streak.js';
+import {key,fk,addk,weekDays,secondsByDayArea} from './core/derive.js';
+import * as T from './core/timer.js';
+import {parseQuick,catsFromLog} from './core/quickadd.js';
+import {ev} from './core/events.js';
+import {clock,dur,num1,longDate,hhmm} from './core/format.js';
+
+const root=document.getElementById('app');
+let log,tab='today',selCat=null,toast=null,toastTimer=null,saveTimer=null,addMsg='';
+const ui={get(k){try{return localStorage.getItem('dt1-ui-'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('dt1-ui-'+k,v)}catch(e){}}};
+
+/* tiny element builder: text is always set with textContent, never as HTML */
+function h(tag,attrs,...kids){
+  const e=document.createElement(tag);
+  for(const k in(attrs||{})){const v=attrs[k];if(v==null||v===false)continue;
+    if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(v===true)e.setAttribute(k,'');else e.setAttribute(k,v)}
+  kids.flat().forEach(c=>{if(c==null||c===false)return;e.append(c.nodeType?c:document.createTextNode(String(c)))});
+  return e;
+}
+
+function persist(){clearTimeout(saveTimer);saveTimer=setTimeout(flush,250)}
+function flush(){clearTimeout(saveTimer);
+  /* merge what other tabs saved before writing, so two open tabs never overwrite each other */
+  try{log.merge(loadLog(localStorage))}catch(e){}
+  saveLog(localStorage,log)}
+function showToast(text,undo){
+  clearTimeout(toastTimer);toast={text,undo};toastTimer=setTimeout(()=>{toast=null;draw()},7000);draw()}
+function change(fn){fn();persist();draw()}
+
+/* ---------- actions ---------- */
+const cats=()=>catsFromLog(log);
+function currentCat(){const cs=cats();const t=T.current(log);if(t)return t.cat;if(selCat&&cs.some(c=>c.id===selCat))return selCat;
+  const last=ui.get('cat');if(last&&cs.some(c=>c.id===last))return last;return cs.length?cs[0].id:null}
+function startTimer(agoMin){const c=currentCat();if(!c)return;const r=T.start(log,c,Date.now(),{agoMin});if(!r.ok)showToast(r.error);else{ui.set('cat',c);persist();draw()}}
+function finishTimer(){const r=T.finish(log,Date.now());persist();reportFinish(r);draw()}
+function reportFinish(r){if(!r.ok)return showToast(r.error);if(!r.spans.length)return showToast('Too short to save');const ids=r.spans.map(s=>s.id);showToast('Saved '+dur(r.seconds/3600),()=>{ids.forEach(i=>log.remove(i));persist();draw()})}
+function quickAdd(text){
+  const r=parseQuick(text,Date.now(),cats());
+  if(!r.ok){addMsg=r.error;draw();return false}
+  const s=ev('span',{cat:r.cat,start:r.start,end:r.end,src:'quick'});log.add(s);addMsg='';persist();
+  showToast('Added '+dur(r.minutes/60)+' · '+r.catName+(r.approx?' (time of day guessed)':''),()=>{log.remove(s.id);persist();draw()});draw();return true}
+function toggleVisit(goalId,day){
+  const id='done:'+goalId+':'+day,cur=log.get(id);
+  if(cur){log.remove(id);persist();showToast('Removed',()=>{log.restore(cur);persist();draw()});}
+  else{log.add(ev('done',{id,goal:goalId,day}));persist();showToast('Marked')}
+  draw()}
+function deleteSpan(e){log.remove(e.id);persist();showToast('Deleted',()=>{log.restore(e);persist();draw()});draw()}
+
+/* ---------- views ---------- */
+function header(now,today,plan,st,cs){
+  const cfg=getConfig(log);
+  const sel=h('select',{class:'pill','aria-label':'Kind of day',onchange:ev=>change(()=>setMode(log,today,ev.target.value))},
+    cfg.modes.map(m=>h('option',{value:m.id,selected:m.id===plan.mode.id},m.n)));
+  const bits=[];
+  bits.push('Streak '+st.current+(st.current===1?' day':' days'));
+  if(cs!=null)bits.push('Consistency '+cs);
+  return h('div',null,h('div',{class:'top'},h('div',{class:'date'},longDate(new Date(now))),sel),h('div',{class:'meta'},bits.join(' · ')));
+}
+function statusBlock(plan,st){
+  const f=plan.floor;let big,sub;
+  if(f.paused&&f.doneH<=0){big=plan.mode.n+' day';sub='Nothing needed. Your streak is protected.'}
+  else if(f.met){big='Day kept';sub=dur(f.doneH)+' logged'+(f.paused?'':' · minimum '+dur(f.needH))}
+  else{big=dur(Math.max(0,f.needH-f.doneH))+' to keep the day';sub=dur(f.doneH)+' of '+dur(f.needH)+' minimum'+(st.atRisk?' · streak '+st.current+' at risk':'')}
+  const pct=f.needH>0?Math.min(100,f.doneH/f.needH*100):f.met?100:0;
+  return h('div',null,h('div',{class:'status'},big),h('div',{class:'sub'},sub),h('div',{class:'bar'},h('i',{style:'width:'+pct+'%'})));
+}
+function timerBlock(now){
+  const t=T.current(log),cs=cats(),sel=currentCat();
+  const box=h('div',{class:'timer'});
+  if(t){
+    const cat=cs.find(c=>c.id===t.cat),run=T.running(log);
+    box.append(h('div',{class:'lab'},(cat?cat.n:'Timer')+(run?'':' · paused')),h('div',{class:'clock',id:'clock','data-live':run?'1':''},clock(T.elapsedSec(t,now))),
+      h('div',{class:'row',style:'margin-top:12px'},
+        run?h('button',{class:'btn alt',onclick:()=>change(()=>T.pause(log))},'Pause'):h('button',{class:'btn alt',onclick:()=>change(()=>T.resume(log))},'Resume'),
+        h('button',{class:'btn',onclick:finishTimer},'Finish'),
+        h('button',{class:'link',onclick:()=>{const v=prompt('Stop time? Type minutes ago, e.g. 20');if(v==null)return;const m=parseFloat(v);if(!(m>=0)||m>720)return showToast('Enter minutes between 0 and 720');const r=T.finish(log,Date.now(),{endMs:Date.now()-m*60000});persist();reportFinish(r);draw()}},'I stopped earlier'),
+        h('button',{class:'link',onclick:()=>{const old=T.current(log);if(!old)return;T.discard(log);persist();showToast('Timer discarded',()=>{log.restore(old);persist();draw()});draw()}},'Discard')));
+  }else{
+    box.append(h('div',{class:'lab'},'Timer'),
+      h('div',{class:'chips',role:'group','aria-label':'Category'},cs.map(c=>h('button',{class:'chip','aria-pressed':String(c.id===sel),onclick:()=>{selCat=c.id;ui.set('cat',c.id);draw()}},c.n))),
+      h('div',{class:'row'},h('button',{class:'btn',disabled:!sel,onclick:()=>startTimer(0)},'Start'),
+        h('button',{class:'link',onclick:()=>{const v=prompt('Started how many minutes ago?');if(v==null)return;const m=parseFloat(v);if(!(m>=0)||m>720)return showToast('Enter minutes between 0 and 720');startTimer(m)}},'Started earlier')));
+  }
+  const inp=h('input',{type:'text',placeholder:'dev 2h · gym 1h yesterday',maxlength:'80','aria-label':'Quick add',autocomplete:'off',autocapitalize:'off',enterkeyhint:'done'});
+  const go=()=>{if(quickAdd(inp.value))inp.value=''};
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+  box.append(h('div',{class:'add'},inp,h('button',{class:'btn alt',onclick:go},'Add')),h('div',{class:'err',role:'status'},addMsg));
+  return box;
+}
+function goalRow(g,today){
+  const time=g.kind==='time';
+  const val=time?num1(g.done)+' / '+num1(g.target)+'h':num1(g.done)+' / '+num1(g.target)+' visits';
+  const pct=g.target>0?Math.min(100,g.done/g.target*100):0;
+  let note='';
+  if(g.state==='off')note='Off this week';
+  else if(g.state==='done')note='Done for the week';
+  else if(g.state==='missed')note='Week over: '+val;
+  else if(time)note=(g.todayLeft>1e-6?'Today: '+dur(g.todayLeft)+' more':'On pace for today')+(g.state==='behind'?' · behind':'');
+  else note=g.doneToday>0?'Done today':g.mustToday?'Needs a visit today':g.state==='behind'?'Behind':'On pace';
+  const kids=[h('div',{class:'h'},h('span',{class:'n'},g.n),h('span',{class:'v'},val)),h('div',{class:'bar'},h('i',{style:'width:'+pct+'%'})),h('div',{class:'sub'},note)];
+  if(!time&&g.state!=='off')kids.push(h('button',{class:'link',onclick:()=>toggleVisit(g.id,today)},g.doneToday>0?'Undo today':'I went today'));
+  return h('div',{class:'goal'},kids);
+}
+function todayView(now,today){
+  const plan=planFor(log,today,now),st=streak(log,today,now),cs=consistency(log,today,now);
+  const next=plan.focus.length?plan.goals.find(g=>g.id===plan.focus[0]):null;
+  return h('div',null,header(now,today,plan,st,cs),statusBlock(plan,st),
+    next&&!plan.floor.paused?h('div',{class:'sub'},'Next: '+next.n+(next.kind==='time'?' · '+dur(next.todayLeft):'')):null,
+    h('section',null,timerBlock(now)),
+    h('section',null,h('div',{class:'lab'},'This week'),plan.goals.map(g=>goalRow(g,today))));
+}
+function weekView(now,today){
+  const plan=planFor(log,today,now),days=plan.week,L=['M','T','W','T','F','S','S'];
+  return h('div',null,h('div',{class:'date'},'This week'),
+    plan.goals.map(g=>{
+      const max=Math.max(...g.perDay,g.kind==='time'?g.target/5:1,1e-9);
+      return h('section',{style:'margin-top:20px'},h('div',{class:'goal',style:'border:0;padding:0'},h('div',{class:'h'},h('span',{class:'n'},g.n),h('span',{class:'v'},num1(g.done)+' / '+num1(g.target)+(g.kind==='time'?'h':''))),
+        h('div',{class:'wk'},g.perDay.map(v=>h('div',{style:'height:'+Math.max(6,Math.min(100,v/max*100))+'%'},h('i',{style:'height:'+(v>0?100:0)+'%'})))),
+        h('div',{class:'wkl'},days.map((d,i)=>h('span',{class:d===today?'today':''},L[i])))));
+    }),
+    h('section',null,h('div',{class:'lab'},'Kinds of day'),h('div',{class:'sub'},days.map((d,i)=>L[i]+' '+plan.modeWeek[i]).join(' · '))));
+}
+function logView(now,today){
+  const cs=cats(),nameOf=id=>(cs.find(c=>c.id===id)||{n:'Other'}).n;
+  const since=fk(addk(today,-6)).getTime();
+  const spans=log.live('span').filter(s=>s.start>=since&&s.end>s.start&&s.start<=now).sort((a,b)=>b.start-a.start).slice(0,60);
+  return h('div',null,h('div',{class:'date'},'Recent'),
+    spans.length?h('section',null,spans.map(s=>h('div',{class:'logrow'},h('div',null,h('div',null,nameOf(s.cat)),h('div',{class:'t'},key(new Date(s.start))+' · '+hhmm(s.start)+'–'+hhmm(Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/3600000))),h('button',{class:'link',onclick:()=>deleteSpan(s)},'Delete')))):h('div',{class:'empty'},'Nothing logged in the last 7 days.'));
+}
+function draw(){
+  const now=Date.now(),today=key(new Date(now));
+  const body=tab==='week'?weekView(now,today):tab==='log'?logView(now,today):todayView(now,today);
+  const tabs=h('nav',{class:'tabs','aria-label':'Sections'},['today','week','log'].map(t=>h('button',{'aria-current':t===tab?'page':null,onclick:()=>{tab=t;draw();window.scrollTo(0,0)}},t[0].toUpperCase()+t.slice(1))));
+  const ae=document.activeElement,keepVal=ae&&ae.tagName==='INPUT'?ae.value:null,hadFocus=ae&&ae.tagName==='INPUT';
+  root.replaceChildren(h('main',null,body),tabs,toast?h('div',{class:'toast',role:'status'},toast.text,toast.undo?h('button',{onclick:()=>{const u=toast.undo;toast=null;u()}},'Undo'):null):null);
+  if(hadFocus){const i=root.querySelector('input');if(i){i.value=keepVal;i.focus()}}
+}
+function tick(){const c=document.getElementById('clock');if(c&&c.dataset.live){const t=T.current(log);if(t)c.textContent=clock(T.elapsedSec(t,Date.now()))}}
+
+/* ---------- start ---------- */
 try{
-  const r=firstRun(localStorage);
-  const s=r.meta.summary;
-  out.textContent=r.meta.source==='legacy'?`Imported ${r.log.live('span').length} work sessions and ${r.log.live('legacyday').length} days. Carried-over streak: ${s.streak} days (best ${s.best}). Level ${s.level}.`:'Starting fresh: no old tracker data found on this device.';
-  window.__dt={log:r.log,meta:r.meta,saved:saveLog};
-}catch(e){out.textContent='Something went wrong while opening your data. Nothing was changed.';console.error(e)}
+  const r=firstRun(localStorage);log=r.log;
+  if(ensureCats(log))persist();
+  window.__dt={get log(){return log},draw,flush,startTimer,quickAdd};
+  draw();
+  setInterval(tick,1000);
+  setInterval(()=>{if(document.visibilityState==='visible'&&!document.activeElement.matches('input'))draw()},30000);
+  /* another tab saved something: merge it in, never replace */
+  window.addEventListener('storage',e=>{if(e.key===K.events){log.merge(loadLog(localStorage));draw()}});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush();else{log.merge(loadLog(localStorage));draw()}});
+  window.addEventListener('pagehide',flush);
+}catch(e){root.textContent='Something went wrong while opening your data. Nothing was changed.';console.error(e)}

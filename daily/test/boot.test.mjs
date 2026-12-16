@@ -22,7 +22,7 @@ test('first launch imports once, old data untouched, nothing leaves the device',
     const data=makeLegacy(9,Date.parse('2026-12-14T12:00:00Z')),raw=JSON.stringify(data),eng=makeLegacyEngine(data,Date.parse('2026-12-14T12:00:00Z'));
     const {ctx,p,errs,reqs}=await boot(b,srv,{legacy:raw});
     await p.goto(srv.url+'daily/index.html');await p.waitForTimeout(400);
-    const txt=await p.textContent('#out');assert.match(txt,/Imported \d+ work sessions and \d+ days/);assert.match(txt,new RegExp('streak: '+eng.curStreak()+' days'));
+    const txt=await p.textContent('#app');assert.match(txt,new RegExp('Streak '+eng.curStreak()+' day'),'the carried-over streak is shown: '+txt.slice(0,200));
     const r=await p.evaluate(()=>({sp5:localStorage.getItem('sp5'),ms:localStorage.getItem('sp5-ms'),inb:localStorage.getItem('sp5-inbox'),writes:window.__writes.map(w=>w.join(':')),freeze:window.__dt.log.get('L:freeze'),n:window.__dt.log.size}));
     assert.equal(r.sp5,raw,'old tracker data is byte-for-byte identical');assert.equal(r.ms,'{"seen":[]}');assert.equal(r.inb,'{"q":[]}');
     assert.ok(r.writes.every(w=>w.startsWith('set:dt1-')),'only dt1-* keys were written: '+r.writes.join(','));
@@ -30,7 +30,7 @@ test('first launch imports once, old data untouched, nothing leaves the device',
     assert.deepEqual(errs,[]);assert.ok(reqs.every(u=>u.startsWith(srv.url)),'every request stayed on this site: '+reqs.filter(u=>!u.startsWith(srv.url)).join(','));
     // second launch: no re-import, no duplicates
     await p.reload();await p.waitForTimeout(300);
-    const r2=await p.evaluate(()=>({n:window.__dt.log.size,w:window.__writes.length,txt:document.getElementById('out').textContent}));
+    const r2=await p.evaluate(()=>({n:window.__dt.log.size,w:window.__writes.length}));
     assert.equal(r2.n,r.n,'same number of events after reopening');
     await ctx.close();
   }finally{await b.close();await srv.close()}
@@ -40,7 +40,7 @@ test('no old tracker on this device, or damaged data: opens fine, still never to
   try{
     for(const [name,legacy] of [['absent',null],['not json','{oops'],['wrong shape','[1,2,3]'],['empty object','{}']]){
       const {ctx,p,errs}=await boot(b,srv,{legacy});await p.goto(srv.url+'daily/index.html');await p.waitForTimeout(300);
-      const r=await p.evaluate(()=>({txt:document.getElementById('out').textContent,w:window.__writes.map(x=>x.join(':')),sp5:localStorage.getItem('sp5')}));
+      const r=await p.evaluate(()=>({txt:document.getElementById('app').textContent,w:window.__writes.map(x=>x.join(':')),sp5:localStorage.getItem('sp5')}));
       assert.deepEqual(errs,[],name);assert.ok(r.w.every(x=>x.startsWith('set:dt1-')),name+': '+r.w.join(','));
       if(legacy!==null)assert.equal(r.sp5,legacy,name+': left exactly as it was');
       assert.doesNotMatch(r.txt,/went wrong/,name);await ctx.close();

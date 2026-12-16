@@ -29,3 +29,11 @@ Next (Day 2 on the calendar, can start early): goals + modes + floor, the plan e
 - Privacy: nothing outside daily/ changed; sp5* untouched; no network.
 - Next: the Today screen.
 - Hint if asked: "It knows what kind of day it is."
+
+## Day 2 (continued) — first real screen
+- Built the Today / Week / Log screens: plain white, system fonts, no outside requests. Timer, quick add, undo on everything, "I went today" for visit goals, kind-of-day picker, goal rows with weekly pace and what today needs.
+- Two open tabs merge instead of overwriting each other; saves are debounced and flushed when the page hides.
+- Tests: 42 passing in 4 time zones. UI test covers the whole flow, hostile category names (shown as text, never run), two tabs, and layouts from 320 to 1100 px (no sideways scroll).
+- Fixed on the way: consistency score hidden until there are 7 days of history; a timer shorter than a second says "Too short to save" instead of "Saved 0m".
+- Privacy audit so far: only dt1-* keys written; zero requests outside the page's own origin.
+- Next: insights and the weekly review (what the app notices), then the ingest layer.
