@@ -6,7 +6,12 @@ import {addk,key} from './derive.js';
 export const K={events:'dt1-events',meta:'dt1-meta',legacy:'sp5'};   /* sp5 is the old tracker: read-only here */
 const get=(ls,k)=>{try{return ls.getItem(k)}catch(e){return null}};
 const parse=s=>{try{return JSON.parse(s)}catch(e){return null}};
-export function loadLog(ls){const a=parse(get(ls,K.events));return new Log(Array.isArray(a)?a:[])}
+export function loadLog(ls){
+  const raw=get(ls,K.events),a=parse(raw);
+  /* unreadable data is never silently overwritten: keep a copy first (once) */
+  if(raw&&!Array.isArray(a)){try{if(get(ls,K.events+'-unreadable')===null)ls.setItem(K.events+'-unreadable',raw)}catch(e){}}
+  return new Log(Array.isArray(a)?a:[]);
+}
 export function saveLog(ls,log){try{ls.setItem(K.events,JSON.stringify(log.toJSON()));return true}catch(e){return false}}
 export const loadMeta=ls=>{const m=parse(get(ls,K.meta));return m&&typeof m==='object'?m:null};
 /* the first time the new tracker opens: bring the old history over, then pause the streak for the days nobody used either tracker */

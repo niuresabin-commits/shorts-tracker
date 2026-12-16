@@ -12,8 +12,12 @@ import {noticed,weeklyReview} from './core/insights.js';
 import {pending,accept,dismiss,importICS,parseSignal,recordSignal,pairSignals} from './core/ingest.js';
 
 const root=document.getElementById('app');
+/* if this browser blocks storage (private mode), work in memory for this visit and say so */
+let volatile=false;
+const ls=(()=>{try{const t=window.localStorage;t.getItem('dt1-probe');return t}catch(e){volatile=true;const m=new Map();return{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v))},removeItem:k=>{m.delete(k)},key:i=>[...m.keys()][i]||null,get length(){return m.size}}}})();
+let saveFailed=false;
 let log,tab='today',selCat=null,toast=null,toastTimer=null,saveTimer=null,addMsg='';
-const ui={get(k){try{return localStorage.getItem('dt1-ui-'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('dt1-ui-'+k,v)}catch(e){}}};
+const ui={get(k){try{return ls.getItem('dt1-ui-'+k)}catch(e){return null}},set(k,v){try{ls.setItem('dt1-ui-'+k,v)}catch(e){}}};
 
 /* tiny element builder: text is always set with textContent, never as HTML */
 function h(tag,attrs,...kids){
@@ -27,8 +31,8 @@ function h(tag,attrs,...kids){
 function persist(){clearTimeout(saveTimer);saveTimer=setTimeout(flush,250)}
 function flush(){clearTimeout(saveTimer);
   /* merge what other tabs saved before writing, so two open tabs never overwrite each other */
-  try{log.merge(loadLog(localStorage))}catch(e){}
-  saveLog(localStorage,log)}
+  try{log.merge(loadLog(ls))}catch(e){}
+  const ok=saveLog(ls,log);if(ok===saveFailed){saveFailed=!ok;draw()}}
 function showToast(text,undo){
   clearTimeout(toastTimer);toast={text,undo};toastTimer=setTimeout(()=>{toast=null;draw()},7000);draw()}
 function change(fn){fn();persist();draw()}
@@ -160,14 +164,14 @@ function draw(){
   const body=tab==='week'?weekView(now,today):tab==='log'?logView(now,today):todayView(now,today);
   const tabs=h('nav',{class:'tabs','aria-label':'Sections'},['today','week','log'].map(t=>h('button',{'aria-current':t===tab?'page':null,onclick:()=>{tab=t;draw();window.scrollTo(0,0)}},t[0].toUpperCase()+t.slice(1))));
   const ae=document.activeElement,keepVal=ae&&ae.tagName==='INPUT'?ae.value:null,hadFocus=ae&&ae.tagName==='INPUT';
-  root.replaceChildren(h('main',null,body),tabs,toast?h('div',{class:'toast',role:'status'},toast.text,toast.undo?h('button',{onclick:()=>{const u=toast.undo;toast=null;u()}},'Undo'):null):null);
+  root.replaceChildren(...[h('main',null,(saveFailed||volatile)?h('div',{class:'err',role:'alert',style:'margin:0 0 12px;font-size:15px'},volatile?'This browser will not let the app save (private window?). What you log lasts only until you close this page.':'This device cannot save right now (storage full or blocked). Recent changes may be lost when you close the page.'):null,body),tabs,toast?h('div',{class:'toast',role:'status'},toast.text,toast.undo?h('button',{onclick:()=>{const u=toast.undo;toast=null;u()}},'Undo'):null):null].filter(Boolean));
   if(hadFocus){const i=root.querySelector('input');if(i){i.value=keepVal;i.focus()}}
 }
 function tick(){const c=document.getElementById('clock');if(c&&c.dataset.live){const t=T.current(log);if(t)c.textContent=clock(T.elapsedSec(t,Date.now()))}}
 
 /* ---------- start ---------- */
 try{
-  const r=firstRun(localStorage);log=r.log;
+  const r=firstRun(ls);log=r.log;
   if(ensureCats(log))persist();
   const sig=parseSignal(location.search);if(sig){recordSignal(log,sig);try{history.replaceState(null,'',location.pathname)}catch(e){}persist()}
   if(pairSignals(log))persist();
@@ -176,7 +180,8 @@ try{
   setInterval(tick,1000);
   setInterval(()=>{if(document.visibilityState==='visible'&&!document.activeElement.matches('input'))draw()},30000);
   /* another tab saved something: merge it in, never replace */
-  window.addEventListener('storage',e=>{if(e.key===K.events){log.merge(loadLog(localStorage));draw()}});
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush();else{log.merge(loadLog(localStorage));draw()}});
+  window.addEventListener('storage',e=>{if(e.key===K.events){log.merge(loadLog(ls));draw()}});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush();else{log.merge(loadLog(ls));draw()}});
   window.addEventListener('pagehide',flush);
+  if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(()=>{});
 }catch(e){root.textContent='Something went wrong while opening your data. Nothing was changed.';console.error(e)}
