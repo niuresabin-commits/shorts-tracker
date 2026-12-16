@@ -21,3 +21,11 @@ Proofs (all green in UTC, London, New York, Sydney):
 - boot: `sp5*` byte-for-byte unchanged and never written; zero requests outside the site; damaged/absent old data opens fine
 Bug caught by tests: the old streak must be computed AS OF the last day the old tracker was used. Using the launch day would have shown 0 for a streak that was really paused. Fixed (`lastLegacyDay`).
 Next (Day 2 on the calendar, can start early): goals + modes + floor, the plan engine, the Today screen, timer port, quick-add parser.
+
+## Day 2 (calendar 16 Dec) — goals, kinds of day, timer, quick-add
+- Built: goals with weekly pace, kinds of day (normal / build / exam / out / rest / sick), the minimum-day floor, new streak rules, consistency score, the timer (start, pause, resume, finish, "started N minutes ago", "I stopped earlier") and the typed quick-add ("dev 3h", "gym 1h yesterday", "study 1-3pm").
+- Tests: 38 passing in 4 time zones (UTC, London, New York, Sydney), including a 60-seed property test and a 3000-input fuzz of the quick-add parser.
+- Bugs caught by tests before they ever reached the screen: (1) the old streak was computed as of launch day, which would show 0 for a paused streak, so it is now computed as of the last day the old tracker was used; (2) pausing a day could lower the streak, so paused days now count as kept when any goal time exists; (3) time that has not happened yet could be counted, so every span is clamped to "now"; (4) test data generated sessions in the future.
+- Privacy: nothing outside daily/ changed; sp5* untouched; no network.
+- Next: the Today screen.
+- Hint if asked: "It knows what kind of day it is."

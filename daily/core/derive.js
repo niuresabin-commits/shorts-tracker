@@ -11,13 +11,15 @@ export const weekDays=day=>{const m=mondayOf(fk(day));return[0,1,2,3,4,5,6].map(
 /* seconds per local day, per category. A span that crosses midnight is split between the days. An open span (no end) runs until `now`. */
 export function secondsByDay(log,now=Date.now()){
   const out={};
-  log.live('span').forEach(e=>{
-    const end=Math.min(e.end==null?now:e.end,now);if(!(end>e.start)||!isFinite(e.start)||!isFinite(end))return;   /* time that has not happened yet never counts */
-    let x=new Date(e.start);x.setHours(0,0,0,0);
+  const add=(cat,start,e0)=>{
+    const end=Math.min(e0==null?now:e0,now);if(!(end>start)||!isFinite(start)||!isFinite(end))return;   /* time that has not happened yet never counts */
+    let x=new Date(start);x.setHours(0,0,0,0);
     for(let guard=0;x.getTime()<end&&guard<400;x=ad(x,1),guard++){
-      const lo=Math.max(e.start,x.getTime()),hi=Math.min(end,ad(x,1).getTime());
-      if(hi>lo){const k=key(x),s=(hi-lo)/1000,o=out[k]||(out[k]={});o[e.cat]=(o[e.cat]||0)+s}}
-  });
+      const lo=Math.max(start,x.getTime()),hi=Math.min(end,ad(x,1).getTime());
+      if(hi>lo){const k=key(x),s=(hi-lo)/1000,o=out[k]||(out[k]={});o[cat]=(o[cat]||0)+s}}
+  };
+  log.live('span').forEach(e=>add(e.cat,e.start,e.end));
+  log.live('timer').forEach(t=>(Array.isArray(t.segs)?t.segs:[]).forEach(g=>{if(Array.isArray(g))add(t.cat,g[0],g[1])}));   /* a running timer counts live */
   return out;
 }
 export const totalSeconds=(byCat)=>Object.keys(byCat||{}).reduce((s,c)=>s+byCat[c],0);
