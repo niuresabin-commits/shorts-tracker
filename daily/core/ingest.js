@@ -1,0 +1,96 @@
+/* Things that can suggest time for you: a calendar file you choose, "arrived / left" signals from your phone.
+   They never write time directly. They create SUGGESTIONS; you Accept, Adjust or Dismiss. Everything is local and parsed here. */
+import {ev} from './events.js';
+import {catForArea} from './cats.js';
+import {guessArea} from './areas.js';
+const MAXLEN=16*3600e3,MIN_MS=5*60e3;
+const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return h.toString(36)};
+
+/* ---------- calendar (.ics) ---------- */
+const unesc=s=>String(s||'').replace(/\\n/gi,' ').replace(/\\([,;\\])/g,'$1');
+function parseWhen(val,params){
+  const m=String(val).trim().match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);if(!m)return null;
+  if(m[4]===undefined)return{allDay:true};
+  const a=[+m[1],+m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0)];
+  const t=m[7]?Date.UTC(...a):new Date(...a).getTime();      /* a time with a named zone is read as this device's local time (approximate) */
+  return isFinite(t)?{t,approxZone:!m[7]&&/TZID=/i.test(params||'')}:null;
+}
+function parseDuration(v){const m=String(v).match(/^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);if(!m)return null;return((+m[1]||0)*7*864e5)+((+m[2]||0)*864e5)+((+m[3]||0)*36e5)+((+m[4]||0)*6e4)+((+m[5]||0)*1e3)}
+export function parseICS(text){
+  const res={events:[],skipped:{allDay:0,recurring:0,cancelled:0,bad:0,tooLong:0}};
+  if(typeof text!=='string'||text.length>2e6)return Object.assign(res,{error:text&&text.length>2e6?'That file is too big (over 2 MB).':'That does not look like a calendar file.'});
+  if(!/BEGIN:VCALENDAR/i.test(text))return Object.assign(res,{error:'That does not look like a calendar file.'});
+  const lines=text.replace(/\r\n?/g,'\n').replace(/\n[ \t]/g,'').split('\n');
+  let cur=null,n=0;
+  for(const ln of lines){
+    if(/^BEGIN:VEVENT/i.test(ln)){cur={};continue}
+    if(/^END:VEVENT/i.test(ln)){
+      if(cur&&++n<=5000){
+        if(cur.cancelled)res.skipped.cancelled++;else if(cur.rrule)res.skipped.recurring++;
+        else if(!cur.start)res.skipped.bad++;else if(cur.start.allDay)res.skipped.allDay++;
+        else{let end=cur.end&&!cur.end.allDay?cur.end.t:cur.dur!=null?cur.start.t+cur.dur:null;
+          if(end==null||!(end>cur.start.t))res.skipped.bad++;else if(end-cur.start.t>MAXLEN)res.skipped.tooLong++;
+          else res.events.push({start:cur.start.t,end,title:unesc(cur.summary).slice(0,60),uid:String(cur.uid||'').slice(0,80)})}
+      }
+      cur=null;continue}
+    if(!cur)continue;
+    const i=ln.indexOf(':');if(i<1)continue;const head=ln.slice(0,i),val=ln.slice(i+1),name=head.split(';')[0].toUpperCase(),params=head.slice(name.length);
+    if(name==='DTSTART')cur.start=parseWhen(val,params);else if(name==='DTEND')cur.end=parseWhen(val,params);else if(name==='DURATION')cur.dur=parseDuration(val);
+    else if(name==='SUMMARY')cur.summary=val;else if(name==='UID')cur.uid=val;else if(name==='RRULE')cur.rrule=true;else if(name==='STATUS'&&/CANCELLED/i.test(val))cur.cancelled=true;
+  }
+  return res;
+}
+/* total seconds of the given time already logged, as a fraction of [start,end] */
+export function overlapFraction(log,start,end){
+  let sum=0;log.live('span').forEach(s=>{if(typeof s.start!=='number'||typeof s.end!=='number')return;const lo=Math.max(start,s.start),hi=Math.min(end,s.end);if(hi>lo)sum+=hi-lo});
+  return Math.min(1,sum/(end-start));
+}
+export function suggest(log,{id,src,start,end,area,cat,note},now=Date.now()){
+  if(!(end>start)||end>now||end-start<MIN_MS||end-start>MAXLEN)return false;
+  const c=cat||(catForArea(log,area)||{}).id;if(!c)return false;
+  if(log.m.has(id))return false;                                   /* already suggested, accepted or dismissed: never come back */
+  if(overlapFraction(log,start,end)>=.5)return false;              /* you already logged this time */
+  log.add(ev('suggestion',{id,src,cat:c,start,end,note:String(note||'').slice(0,60)},now));return true;
+}
+/* calendar events become suggestions only when their title clearly names a goal area */
+export function importICS(log,text,now=Date.now()){
+  const p=parseICS(text);if(p.error)return{ok:false,error:p.error};
+  let made=0,ignored=0;
+  p.events.forEach(e=>{
+    const area=guessArea(e.title,'');if(area==='other'){ignored++;return}
+    if(suggest(log,{id:'S:ics:'+hash((e.uid||'')+'|'+e.start+'|'+e.end),src:'calendar',start:e.start,end:e.end,area,note:e.title},now))made++;else ignored++;
+  });
+  return{ok:true,made,ignored,skipped:p.skipped,total:p.events.length};
+}
+
+/* ---------- phone signals: ?s=arrive.gym / ?s=leave.gym (a Shortcut opens the link) ---------- */
+export function parseSignal(search){
+  try{const v=new URLSearchParams(search).get('s');if(!v)return null;const m=v.match(/^(arrive|leave)\.([a-z][a-z0-9]{1,19})$/);return m?{type:m[1],place:m[2]}:null}catch(e){return null}
+}
+export function recordSignal(log,sig,now=Date.now()){
+  if(!sig)return false;const id='sig:'+sig.type+':'+sig.place+':'+Math.floor(now/60000);   /* the same link opened twice in a minute counts once */
+  if(log.m.has(id))return false;log.add(ev('signal',{id,type:sig.type,place:sig.place,at:now},now));return true;
+}
+/* an arrive followed by a leave at the same place (under 8 hours apart) is a visit */
+export function pairSignals(log,now=Date.now()){
+  const sigs=log.live('signal').sort((a,b)=>a.at-b.at),open={};let made=0;
+  sigs.forEach(s=>{
+    if(s.type==='arrive'){open[s.place]=s;return}
+    const a=open[s.place];if(!a)return;delete open[s.place];
+    if(s.at-a.at>8*3600e3||s.at<=a.at)return;
+    const area=guessArea(s.place,'');if(area==='other')return;
+    if(suggest(log,{id:'S:sig:'+s.place+':'+a.at,src:'phone',start:a.at,end:s.at,area,note:'At '+s.place},now))made++;
+  });
+  return made;
+}
+
+/* ---------- decisions ---------- */
+export const pending=(log,now=Date.now())=>log.live('suggestion').filter(s=>s.end<=now).sort((a,b)=>b.end-a.end);
+export function accept(log,id,{start,end,cat}={},now=Date.now()){
+  const s=log.get(id);if(!s)return{ok:false,error:'That suggestion is gone.'};
+  const st=start==null?s.start:start,en=end==null?s.end:end,c=cat||s.cat;
+  if(!(en>st)||en>now+60000||en-st>MAXLEN)return{ok:false,error:'Check the times.'};
+  if(overlapFraction(log,st,en)>=.5){log.remove(id,now);return{ok:false,error:'You already logged this time.'}}
+  const span=ev('span',{cat:c,start:st,end:en,src:'suggested'},now);log.add(span);log.remove(id,now);return{ok:true,span};
+}
+export const dismiss=(log,id,now=Date.now())=>log.remove(id,now)?{ok:true}:{ok:false};

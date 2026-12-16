@@ -37,3 +37,11 @@ Next (Day 2 on the calendar, can start early): goals + modes + floor, the plan e
 - Fixed on the way: consistency score hidden until there are 7 days of history; a timer shorter than a second says "Too short to save" instead of "Saved 0m".
 - Privacy audit so far: only dt1-* keys written; zero requests outside the page's own origin.
 - Next: insights and the weekly review (what the app notices), then the ingest layer.
+
+## Day 3–4 (calendar 16 Dec, continued) — what it notices, and what it finds for you
+Research first (summary): correlation tools (Exist.io) say outright that a strong pattern with little data has low confidence and is not a cause; weekly-review practice says show few, actionable things and keep the tone kind. So: every claim carries its sample size, nothing is said below a month of data, and the wording is "tends to", never "because".
+- Insights engine: pace forecast, strongest weekday, next-day effects (28+ ordinary days, |r|>=.45, 0.5h minimum difference), quiet-gap alerts that skip rest/sick days, auto weekly review (goals met, days kept, best day, change vs previous week, notes when days were not normal). Paused days never count as zero.
+- Bug caught by tests: the next-day effect used a median split, which silently dropped yes/no patterns like "went to gym" (median = 1, nobody above it). Now splits on the average.
+- Ingest layer: anything external only ever creates a SUGGESTION (Add / Change / Dismiss); it never writes time itself. Sources so far: a calendar file you pick (parsed on the device, 2 MB cap, only events whose title names a goal area, titles cut to 60 chars, recurring/all-day/cancelled skipped) and phone "arrived / left" links opened by an iPhone Shortcut (strict format, cleaned from the address bar, same link twice in a minute counts once, arrive+leave under 8h = a visit). Dismissed or accepted suggestions never come back; time you already logged is never double-counted.
+- Tests: 60 in 4 time zones incl. a 2000-input calendar fuzz and an end-to-end browser test (phone link -> found-for-you -> change -> dismiss). Zero outside requests.
+- Hint if asked: "It talks back with what it noticed."

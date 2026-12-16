@@ -8,6 +8,8 @@ import * as T from './core/timer.js';
 import {parseQuick,catsFromLog} from './core/quickadd.js';
 import {ev} from './core/events.js';
 import {clock,dur,num1,longDate,hhmm} from './core/format.js';
+import {noticed,weeklyReview} from './core/insights.js';
+import {pending,accept,dismiss,importICS,parseSignal,recordSignal,pairSignals} from './core/ingest.js';
 
 const root=document.getElementById('app');
 let log,tab='today',selCat=null,toast=null,toastTimer=null,saveTimer=null,addMsg='';
@@ -43,6 +45,23 @@ function quickAdd(text){
   if(!r.ok){addMsg=r.error;draw();return false}
   const s=ev('span',{cat:r.cat,start:r.start,end:r.end,src:'quick'});log.add(s);addMsg='';persist();
   showToast('Added '+dur(r.minutes/60)+' · '+r.catName+(r.approx?' (time of day guessed)':''),()=>{log.remove(s.id);persist();draw()});draw();return true}
+function doAccept(sg,adjust){
+  let o={};
+  if(adjust){const v=prompt('How many minutes was it?',String(Math.round((sg.end-sg.start)/60000)));if(v==null)return;const m=parseFloat(v);if(!(m>=1)||m>960)return showToast('Enter minutes between 1 and 960');o={end:sg.start+Math.round(m*60000)}}
+  const r=accept(log,sg.id,o);persist();
+  if(r.ok){const orig=sg;showToast('Added '+dur((r.span.end-r.span.start)/3600000),()=>{log.remove(r.span.id);log.restore(orig);persist();draw()})}else showToast(r.error);draw()}
+function doDismiss(sg){dismiss(log,sg.id);persist();showToast('Dismissed',()=>{log.restore(sg);persist();draw()});draw()}
+function suggestBlock(now){
+  const list=pending(log,now);if(!list.length)return null;const cs=cats(),nameOf=id=>(cs.find(c=>c.id===id)||{n:'Other'}).n;
+  return h('section',null,h('div',{class:'lab'},'Found for you'),list.slice(0,3).map(sg=>h('div',{class:'goal'},
+    h('div',{class:'h'},h('span',{class:'n'},nameOf(sg.cat)),h('span',{class:'v'},hhmm(sg.start)+'–'+hhmm(sg.end)+' · '+dur((sg.end-sg.start)/3600000))),
+    h('div',{class:'sub'},(sg.src==='phone'?'From your phone':'From your calendar')+(sg.note?' · '+sg.note:'')),
+    h('div',{class:'row'},h('button',{class:'btn',onclick:()=>doAccept(sg,false)},'Add'),h('button',{class:'btn alt',onclick:()=>doAccept(sg,true)},'Change'),h('button',{class:'link',onclick:()=>doDismiss(sg)},'Dismiss')))),
+    list.length>3?h('div',{class:'sub'},(list.length-3)+' more waiting'):null);
+}
+function importFile(file){
+  if(!file)return;if(file.size>2e6)return showToast('That file is too big (over 2 MB)');
+  const fr=new FileReader();fr.onload=()=>{const r=importICS(log,String(fr.result));persist();showToast(r.ok?(r.made?r.made+' found. See Today.':'Nothing new that names a goal.'):r.error);draw()};fr.onerror=()=>showToast('Could not read that file');fr.readAsText(file)}
 function toggleVisit(goalId,day){
   const id='done:'+goalId+':'+day,cur=log.get(id);
   if(cur){log.remove(id);persist();showToast('Removed',()=>{log.restore(cur);persist();draw()});}
@@ -110,6 +129,7 @@ function todayView(now,today){
   const next=plan.focus.length?plan.goals.find(g=>g.id===plan.focus[0]):null;
   return h('div',null,header(now,today,plan,st,cs),statusBlock(plan,st),
     next&&!plan.floor.paused?h('div',{class:'sub'},'Next: '+next.n+(next.kind==='time'?' · '+dur(next.todayLeft):'')):null,
+    suggestBlock(now),
     h('section',null,timerBlock(now)),
     h('section',null,h('div',{class:'lab'},'This week'),plan.goals.map(g=>goalRow(g,today))));
 }
@@ -122,13 +142,17 @@ function weekView(now,today){
         h('div',{class:'wk'},g.perDay.map(v=>h('div',{style:'height:'+Math.max(6,Math.min(100,v/max*100))+'%'},h('i',{style:'height:'+(v>0?100:0)+'%'})))),
         h('div',{class:'wkl'},days.map((d,i)=>h('span',{class:d===today?'today':''},L[i])))));
     }),
+    (()=>{const n=noticed(log,today,now);return n.length?h('section',null,h('div',{class:'lab'},'Noticed'),n.map(x=>h('p',{class:'sub',style:'margin:6px 0;color:#111'},x.text))):null})(),
+    (()=>{const r=weeklyReview(log,today,now);return r?h('section',null,h('div',{class:'lab'},'Last week'),h('p',{class:'sub',style:'margin:6px 0;color:#111'},r.line),
+      r.goals.map(g=>h('div',{class:'logrow'},h('span',null,g.name),h('span',{class:'t'},num1(g.done)+' / '+num1(g.target)+(g.kind==='time'?'h':' visits')+(g.hit?' ✓':''))))):null})(),
     h('section',null,h('div',{class:'lab'},'Kinds of day'),h('div',{class:'sub'},days.map((d,i)=>L[i]+' '+plan.modeWeek[i]).join(' · '))));
 }
 function logView(now,today){
   const cs=cats(),nameOf=id=>(cs.find(c=>c.id===id)||{n:'Other'}).n;
   const since=fk(addk(today,-6)).getTime();
   const spans=log.live('span').filter(s=>s.start>=since&&s.end>s.start&&s.start<=now).sort((a,b)=>b.start-a.start).slice(0,60);
-  return h('div',null,h('div',{class:'date'},'Recent'),
+  const file=h('input',{type:'file',accept:'.ics,text/calendar',style:'display:none',onchange:e=>{importFile(e.target.files[0]);e.target.value=''}});
+  return h('div',null,h('div',{class:'date'},'Recent'),h('div',{class:'row'},file,h('button',{class:'link',onclick:()=>file.click()},'Find time in a calendar file (.ics)')),
     spans.length?h('section',null,spans.map(s=>h('div',{class:'logrow'},h('div',null,h('div',null,nameOf(s.cat)),h('div',{class:'t'},key(new Date(s.start))+' · '+hhmm(s.start)+'–'+hhmm(Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/3600000))),h('button',{class:'link',onclick:()=>deleteSpan(s)},'Delete')))):h('div',{class:'empty'},'Nothing logged in the last 7 days.'));
 }
 function draw(){
@@ -145,6 +169,8 @@ function tick(){const c=document.getElementById('clock');if(c&&c.dataset.live){c
 try{
   const r=firstRun(localStorage);log=r.log;
   if(ensureCats(log))persist();
+  const sig=parseSignal(location.search);if(sig){recordSignal(log,sig);try{history.replaceState(null,'',location.pathname)}catch(e){}persist()}
+  if(pairSignals(log))persist();
   window.__dt={get log(){return log},draw,flush,startTimer,quickAdd};
   draw();
   setInterval(tick,1000);

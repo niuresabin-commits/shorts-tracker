@@ -81,3 +81,35 @@ test('layouts 320 to 1100: no sideways scrolling, nothing overlapping the tab ba
     }
   }finally{await b.close();await srv.close()}
 });
+test('week tab shows Noticed and Last week from real history, without errors',async()=>{
+  const srv=await serve(REPO),b=await pw.chromium.launch();
+  try{
+    const init=`if(!localStorage.getItem('dt1-events')){const ev=[{id:'c',kind:'config',ts:1,rev:1,cats:[{id:'a:dev',n:'Development',area:'dev'},{id:'a:gym',n:'Gym',area:'gym'}]}];
+      const base=Date.parse('2026-12-16T00:00:00Z');for(let i=1;i<=30;i++){const s=base-i*864e5+9*3600e3;ev.push({id:'d'+i,kind:'span',ts:1,rev:1,cat:'a:dev',start:s,end:s+5400e3});if(i>8&&i%2)ev.push({id:'g'+i,kind:'span',ts:1,rev:1,cat:'a:gym',start:s+7200e3,end:s+10800e3})}
+      localStorage.setItem('dt1-events',JSON.stringify(ev));localStorage.setItem('dt1-meta','{"version":1,"imported":0,"source":"empty","summary":null}')}`;
+    const {ctx,p,errs}=await open(b,srv,{init});await p.click('nav >> text=Week');
+    const t=await txt(p);assert.match(t,/Noticed/);assert.match(t,/No Gym for/);assert.match(t,/Last week/);assert.match(t,/Goals met/);assert.deepEqual(errs,[]);await ctx.close();
+  }finally{await b.close();await srv.close()}
+});
+test('found-for-you: phone link + calendar file become suggestions you accept, change or dismiss',async()=>{
+  const srv=await serve(REPO),b=await pw.chromium.launch();
+  try{
+    const ctx=await b.newContext({timezoneId:'UTC',serviceWorkers:'block',viewport:{width:390,height:844}});const p=await ctx.newPage();const errs=[],reqs=[];
+    p.on('pageerror',e=>errs.push(e.message));p.on('request',r=>reqs.push(r.url()));
+    await p.clock.install({time:new Date('2026-12-16T09:00:00Z')});
+    await p.goto(srv.url+'daily/index.html?s=arrive.gym');await p.waitForSelector('.status');
+    assert.equal(new URL(p.url()).search,'','the link is cleaned from the address bar');
+    await p.clock.runFor(70*60e3);await p.goto(srv.url+'daily/index.html?s=leave.gym');await p.waitForSelector('.status');
+    assert.match(await txt(p),/Found for you/);assert.match(await txt(p),/From your phone/);
+    const ics='BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:1\nDTSTART:20261216T050000Z\nDTEND:20261216T063000Z\nSUMMARY:Study lecture\nEND:VEVENT\nEND:VCALENDAR\n';
+    await p.click('nav >> text=Log');await p.setInputFiles('input[type=file]',{name:'c.ics',mimeType:'text/calendar',buffer:Buffer.from(ics)});
+    await p.waitForSelector('.toast');await p.click('nav >> text=Today');assert.match(await txt(p),/From your calendar/);
+    const before=await p.evaluate(()=>window.__dt.log.live('span').length);
+    p.on('dialog',d=>d.accept('30'));
+    await p.locator('.goal:has-text("From your phone") >> button:has-text("Change")').click();
+    const spans=await p.evaluate(()=>window.__dt.log.live('span').filter(s=>s.src==='suggested').map(s=>(s.end-s.start)/60000));assert.deepEqual(spans,[30]);
+    await p.locator('.goal:has-text("From your calendar") >> button:has-text("Dismiss")').click();
+    assert.doesNotMatch(await txt(p),/Found for you/);
+    assert.deepEqual(errs,[]);assert.ok(reqs.every(u=>u.startsWith(srv.url)));await ctx.close();
+  }finally{await b.close();await srv.close()}
+});

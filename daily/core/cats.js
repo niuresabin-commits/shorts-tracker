@@ -8,3 +8,7 @@ export function ensureCats(log,now=Date.now()){
   const cats=AREAS.filter(a=>a.id!=='other').map(a=>({id:'a:'+a.id,n:a.n,area:a.id}));
   log.add(ev('config',{id:DEFAULT_CATS_ID,cats},now));return true;
 }
+export function catForArea(log,area){
+  const cs=log.live('config').filter(c=>Array.isArray(c.cats)).sort((a,b)=>a.ts-b.ts).flatMap(c=>c.cats);
+  return cs.find(c=>c.area===area)||null;
+}
