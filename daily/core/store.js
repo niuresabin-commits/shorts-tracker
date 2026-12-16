@@ -28,3 +28,21 @@ export function firstRun(ls,now=Date.now()){
   const ok=saveLog(ls,log);try{ls.setItem(K.meta,JSON.stringify(meta))}catch(e){}
   return{log,meta,fresh:true,report,saved:ok};
 }
+
+/* While you are trying the new tracker the streak stays paused, including today. The pause follows the calendar until you press
+   "Start counting" in Settings (which ends it at yesterday, so today counts). Only imported histories are paused this way; a fresh install never is. */
+export const isPaused=meta=>!!(meta&&meta.source==='legacy'&&!meta.resumed);
+export function holdPause(log,meta,now=Date.now()){
+  if(!isPaused(meta)||!meta.summary)return false;
+  const today=key(new Date(now)),cur=log.get('L:freeze'),from=addk(meta.summary.lastDay,1);
+  if(from>today)return false;
+  if(!cur){log.add(ev('freeze',{id:'L:freeze',from,to:today,reason:'Paused while the new tracker is being tried.'},now));return true}
+  if(cur.to<today){log.edit('L:freeze',{to:today},now);return true}
+  return false;
+}
+export function resumeStreak(ls,log,meta,now=Date.now()){
+  const m=Object.assign({},meta,{resumed:now}),yesterday=addk(key(new Date(now)),-1);
+  try{ls.setItem(K.meta,JSON.stringify(m))}catch(e){return null}
+  const cur=log.get('L:freeze');if(cur&&cur.to>yesterday)log.edit('L:freeze',{to:yesterday},now);
+  return m;
+}

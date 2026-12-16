@@ -10,7 +10,8 @@ export function dayState(log,day,today,cfg,sba,now){
   const mode=dayMode(log,day,cfg);
   const sbd=sba[day]||{},areas=new Set(cfg.goals.map(g=>g.area));let sec=0;Object.keys(sbd).forEach(a=>{if(areas.has(a))sec+=sbd[a]});
   /* a paused day (pause range, Rest, Sick) protects the streak, but if you did something anyway it still counts */
-  if(frozen(log,day)||mode.paused)return sec>0?'kept':'paused';
+  if(frozen(log,day))return'paused';                       /* a pause range is strictly neutral: it neither adds nor removes */
+  if(mode.paused)return sec>0?'kept':'paused';
   if(sec>=mode.floorH*H-1e-6)return'kept';
   return day===today?'open':'missed';
 }
