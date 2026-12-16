@@ -34,8 +34,9 @@ export function makeLegacy(seed,nowMs,opt={}){
     const sn=R()<.12?0:1+Math.floor(R()*3);for(let i=0;i<sn;i++){const c=cats[Math.floor(R()*cats.length)].id,h0=7+Math.floor(R()*14),dur=Math.floor((20+R()*150)*60000);
       const s0=Date.parse(k+'T00:00:00Z')+h0*36e5+Math.floor(R()*3600000),segs=[[s0,s0+dur]];
       if(R()<.3){const g0=s0+dur+Math.floor(R()*900000);segs.push([g0,g0+Math.floor(R()*3600000)])}
+      if(segs[segs.length-1][1]>nowMs)continue;   /* real sessions never end in the future */
       d.ses.push({id:'S'+(id++),d:k,segs,cat:c,note:'',src:R()<.2?'manual':'timer'})}
-    if(R()<.04){const s0=Date.parse(k+'T22:30:00Z');d.ses.push({id:'S'+(id++),d:k,segs:[[s0,s0+3*36e5]],cat:'ed',note:'',src:'timer'})} // crosses midnight
+    if(R()<.04&&Date.parse(k+'T22:30:00Z')+3*36e5<=nowMs){const s0=Date.parse(k+'T22:30:00Z');d.ses.push({id:'S'+(id++),d:k,segs:[[s0,s0+3*36e5]],cat:'ed',note:'',src:'timer'})} // crosses midnight
   }
   // weekly reviews
   for(let k=start;k<=T;k=addDays(k,1)){const dw=new Date(k+'T00:00:00Z').getUTCDay();if(dw===1&&R()<.6){d.rv[k]={w:'ok',c:'',ch:'',tg:[],sv:Date.parse(k+'T10:00:00Z')}}}

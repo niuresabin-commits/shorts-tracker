@@ -1,1 +1,1 @@
-{ "name": "daily-tracker", "private": true, "type": "module", "scripts": { "test": "node --test test/" } }
+{ "name": "daily-tracker", "private": true, "type": "module", "scripts": { "test": "node --test test/*.test.mjs" } }

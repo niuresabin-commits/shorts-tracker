@@ -5,11 +5,14 @@ export const key=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
 export const fk=k=>{const a=k.split('-');return new Date(+a[0],a[1]-1,+a[2])};
 export const ad=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 export const addk=(k,n)=>key(ad(fk(k),n));
+export const validKey=k=>typeof k==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(k)&&key(fk(k))===k;
+export const mondayOf=d=>ad(d,-((d.getDay()+6)%7));
+export const weekDays=day=>{const m=mondayOf(fk(day));return[0,1,2,3,4,5,6].map(i=>key(ad(m,i)))};
 /* seconds per local day, per category. A span that crosses midnight is split between the days. An open span (no end) runs until `now`. */
 export function secondsByDay(log,now=Date.now()){
   const out={};
   log.live('span').forEach(e=>{
-    const end=e.end==null?now:e.end;if(!(end>e.start)||!isFinite(e.start)||!isFinite(end))return;
+    const end=Math.min(e.end==null?now:e.end,now);if(!(end>e.start)||!isFinite(e.start)||!isFinite(end))return;   /* time that has not happened yet never counts */
     let x=new Date(e.start);x.setHours(0,0,0,0);
     for(let guard=0;x.getTime()<end&&guard<400;x=ad(x,1),guard++){
       const lo=Math.max(e.start,x.getTime()),hi=Math.min(end,ad(x,1).getTime());
