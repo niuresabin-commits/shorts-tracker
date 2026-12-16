@@ -73,7 +73,7 @@ test('layouts 320 to 1100: no sideways scrolling, nothing overlapping the tab ba
       const ctx=await b.newContext({timezoneId:'UTC',serviceWorkers:'block',viewport:{width:w,height:700}});
       const {p}=await open(b,srv,{ctx0:ctx});
       await p.fill('input[aria-label="Quick add"]','dev 2h');await p.press('input[aria-label="Quick add"]','Enter');
-      for(const t of ['Today','Week','Log']){await p.click('nav >> text='+t);
+      for(const t of ['Today','Week','Log','Settings']){await p.click('nav >> text='+t);
         const r=await p.evaluate(()=>({sw:document.documentElement.scrollWidth,cw:document.documentElement.clientWidth}));assert.ok(r.sw<=r.cw,w+' '+t+' scrolls sideways '+JSON.stringify(r));}
       await p.click('nav >> text=Today');
       if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/today-'+w+'.png',fullPage:true});
@@ -111,5 +111,14 @@ test('found-for-you: phone link + calendar file become suggestions you accept, c
     await p.locator('.goal:has-text("From your calendar") >> button:has-text("Dismiss")').click();
     assert.doesNotMatch(await txt(p),/Found for you/);
     assert.deepEqual(errs,[]);assert.ok(reqs.every(u=>u.startsWith(srv.url)));await ctx.close();
+  }finally{await b.close();await srv.close()}
+});
+test('a timer running over 2 hours shows the long-run hint and no stray text',async()=>{
+  const srv=await serve(REPO),b=await pw.chromium.launch();
+  try{
+    const {ctx,p,errs}=await open(b,srv);await p.click('button:has-text("Start")');await p.waitForSelector('#clock');
+    assert.doesNotMatch(await txt(p),/null|undefined/);
+    await p.clock.fastForward(3*3600e3);await p.evaluate(()=>window.__dt.draw());
+    assert.match(await txt(p),/Running a long time/);assert.doesNotMatch(await txt(p),/null|undefined/);assert.deepEqual(errs,[]);await ctx.close();
   }finally{await b.close();await srv.close()}
 });

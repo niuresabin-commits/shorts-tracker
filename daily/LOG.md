@@ -73,3 +73,10 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - Installed with `install.sh` (per-user launch agent, no admin, no downloads). Verified: loaded, exit code 0, one line per minute in `~/.daily-tracker/samples.log` (time|app|idle only). Remove with `sh ~/Downloads/daily-helper/uninstall.sh` (add `data` to delete samples).
 - Nothing else on the Mac was read or changed. Default apps counted as development: Terminal, iTerm2, Cursor, VS Code, Xcode (edit `~/.daily-tracker/apps.conf`; the Claude app is not counted by default).
 - Check-ins re-created as fresh-session routines (cloud environment "clipz-cloud research", 10:00 London, 17–22 Dec) because a computer cannot attach while session-bound reminders are pending. Routine ids: day3 trig_01G7tiSDTEHW1L5yoKQgJvKx, day4 trig_01WtM6JRnNwKrkrx4wJ36LLR, day5 trig_01SHNTfP6Jqruzc18zfSzWQa, day6 trig_01BhUGfSsa9AQCkfCzmXbi4T, day7 trig_015axDuBZhJ4CrRrkkFbZUjF, deadline trig_01THrG1DLnAo9EPnPHh6yNkj.
+
+## Settings, backup, phone guide (16 Dec, evening)
+- Added a Settings screen: weekly goals, daily minimum per kind of day, rename/add categories and set their area, download a backup file, restore a backup (restore only ADDS: an old backup can never erase newer work; junk files and junk records are refused). Old history keeps its meaning when categories are renamed.
+- Caught by the random-clicking test: my own "long-running timer" hint put a stray text "null" on screen. Fixed + regression test. (The test earlier caught the same class of bug in the tab bar.)
+- One unexplained single failure of the random-clicking test (London run, passed on 3 full re-runs and 12 extra seeds under heavy load). Not reproduced; keep an eye on it in the Day 7 hunt.
+- `PHONE.md`: optional iPhone Shortcut recipe (arrive/leave link). Honest note in it: cannot be tested on an iPhone from here.
+- Tests: 103 passing in 4 time zones.

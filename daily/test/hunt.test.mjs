@@ -32,7 +32,7 @@ test('monkey: 3 seeds x 250 random actions, invariants checked every 10 steps',{
           else if(x<.65){const inp=p.locator('input[aria-label="Quick add"]');if(await inp.count()){await inp.fill(JUNK[Math.floor(R()*JUNK.length)],{timeout:800});await inp.press('Enter',{timeout:800})}}
           else if(x<.80){await p.clock.fastForward(Math.floor(R()*3*3600e3))}
           else if(x<.87){await p.reload();await p.waitForSelector('#app *')}
-          else if(x<.93){const t=['Today','Week','Log'][Math.floor(R()*3)];await p.locator('nav >> text='+t).click({timeout:800})}
+          else if(x<.93){const t=['Today','Week','Log','Settings'][Math.floor(R()*4)];await p.locator('nav >> text='+t).click({timeout:800})}
           else await p.keyboard.press(['Tab','Enter','Escape','Space'][Math.floor(R()*4)]);
         }catch(e){if(!/Timeout|detached|Execution context|closed|not attached/.test(e.message))throw e}
         if(step%10===9)await invariants(p,'seed '+seed+' step '+step);

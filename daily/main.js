@@ -1,6 +1,8 @@
 import {firstRun,loadLog,saveLog,K} from './core/store.js';
-import {ensureCats} from './core/cats.js';
-import {getConfig,setMode,dayMode} from './core/config.js';
+import {ensureCats,setCats,newCatId} from './core/cats.js';
+import {AREAS} from './core/areas.js';
+import {makeBackup,restoreBackup} from './core/backup.js';
+import {getConfig,setMode,dayMode,setConfig} from './core/config.js';
 import {planFor} from './core/plan.js';
 import {streak,consistency} from './core/streak.js';
 import {key,fk,addk,weekDays,secondsByDayArea} from './core/derive.js';
@@ -97,7 +99,7 @@ function timerBlock(now){
   if(t){
     const cat=cs.find(c=>c.id===t.cat),run=T.running(log);
     const long=run&&T.elapsedSec(t,now)>2*3600;
-    box.append(h('div',{class:'lab'},(cat?cat.n:'Timer')+(run?'':' · paused')),long?h('div',{class:'sub',style:'margin-bottom:6px'},'Running a long time. Forgot to stop? Use “I stopped earlier”.'):null,h('div',{class:'clock',id:'clock','data-live':run?'1':''},clock(T.elapsedSec(t,now))),
+    box.append(h('div',{class:'lab'},(cat?cat.n:'Timer')+(run?'':' · paused')),long?h('div',{class:'sub',style:'margin-bottom:6px'},'Running a long time. Forgot to stop? Use “I stopped earlier”.'):'',h('div',{class:'clock',id:'clock','data-live':run?'1':''},clock(T.elapsedSec(t,now))),
       h('div',{class:'row',style:'margin-top:12px'},
         run?h('button',{class:'btn alt',onclick:()=>change(()=>T.pause(log))},'Pause'):h('button',{class:'btn alt',onclick:()=>change(()=>T.resume(log))},'Resume'),
         h('button',{class:'btn',onclick:finishTimer},'Finish'),
@@ -160,10 +162,35 @@ function logView(now,today){
   return h('div',null,h('div',{class:'date'},'Recent'),h('div',{class:'row'},file,h('button',{class:'link',onclick:()=>file.click()},'Find time in a calendar file (.ics)')),
     spans.length?h('section',null,spans.map(s=>h('div',{class:'logrow'},h('div',null,h('div',null,nameOf(s.cat)),h('div',{class:'t'},key(new Date(s.start))+' · '+hhmm(s.start)+'–'+hhmm(Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/3600000))),h('button',{class:'link',onclick:()=>deleteSpan(s)},'Delete')))):h('div',{class:'empty'},'Nothing logged in the last 7 days.'));
 }
+function numInput(val,{min=0,max=100,step=.5,label,onchange}){
+  const i=h('input',{type:'number',inputmode:'decimal',min:String(min),max:String(max),step:String(step),value:String(val),'aria-label':label,style:'width:84px;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px'});
+  i.addEventListener('change',()=>{const v=parseFloat(i.value);if(!(v>=min&&v<=max)){i.value=String(val);showToast('Enter a number from '+min+' to '+max);return}onchange(v)});return i}
+function settingsView(){
+  const cfg=getConfig(log),cs=cats();
+  const saveGoal=(id,v)=>change(()=>setConfig(log,Object.assign({},cfg,{goals:cfg.goals.map(g=>g.id===id?Object.assign({},g,{weekly:v}):g)})));
+  const saveFloor=(id,v)=>change(()=>setConfig(log,Object.assign({},cfg,{modes:cfg.modes.map(m=>m.id===id?Object.assign({},m,{floorH:v}):m)})));
+  const saveCat=(id,patch)=>{const r=setCats(log,cs.map(c=>c.id===id?Object.assign({},c,patch):c));if(!r.ok)showToast(r.error);persist();draw()};
+  const newName=h('input',{type:'text',maxlength:'30',placeholder:'New category','aria-label':'New category name',style:'flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px'});
+  const newArea=h('select',{class:'pill','aria-label':'Area for the new category'},AREAS.map(a=>h('option',{value:a.id},a.n)));
+  const addCat=()=>{const n=newName.value.trim();if(!n)return showToast('Type a name first');const r=setCats(log,[...cs,{id:newCatId(log),n,area:newArea.value}]);if(!r.ok)return showToast(r.error);persist();draw()};
+  const fileIn=h('input',{type:'file',accept:'.json,application/json',style:'display:none',onchange:e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>30e6)return showToast('That file is too big');const fr=new FileReader();fr.onload=()=>{const r=restoreBackup(log,String(fr.result));persist();showToast(r.ok?'Restored '+r.added+' new records'+(r.skipped?' ('+r.skipped+' skipped)':''):r.error);draw()};fr.onerror=()=>showToast('Could not read that file');fr.readAsText(f)}});
+  const download=()=>{flush();const d=key(new Date()),blob=new Blob([makeBackup(log)],{type:'application/json'}),a=h('a',{href:URL.createObjectURL(blob),download:'daily-tracker-backup-'+d+'.json'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);showToast('Backup downloaded')};
+  return h('div',null,h('div',{class:'date'},'Settings'),
+    h('section',null,h('div',{class:'lab'},'Weekly goals (a normal week)'),cfg.goals.map(g=>h('div',{class:'logrow'},h('span',null,g.n),h('span',{class:'row'},numInput(g.weekly,{label:g.n+' per week',onchange:v=>saveGoal(g.id,v)}),h('span',{class:'t'},g.kind==='time'?'hours':'visits'))))),
+    h('section',null,h('div',{class:'lab'},'Daily minimum by kind of day (hours)'),cfg.modes.filter(m=>!m.paused).map(m=>h('div',{class:'logrow'},h('span',null,m.n),h('span',{class:'row'},numInput(m.floorH,{max:12,step:.25,label:m.n+' minimum hours',onchange:v=>saveFloor(m.id,v)}),h('span',{class:'t'},'hours'))))),
+    h('section',null,h('div',{class:'lab'},'Categories'),cs.map(c=>{
+      const nm=h('input',{type:'text',maxlength:'30',value:c.n,'aria-label':'Name of '+c.n,style:'flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px'});
+      nm.addEventListener('change',()=>{const v=nm.value.trim();if(!v){nm.value=c.n;return showToast('A category needs a name')}saveCat(c.id,{n:v})});
+      const ar=h('select',{class:'pill','aria-label':'Area of '+c.n,onchange:e=>saveCat(c.id,{area:e.target.value})},AREAS.map(a=>h('option',{value:a.id,selected:a.id===c.area},a.n)));
+      return h('div',{class:'logrow',style:'gap:8px'},nm,ar)}),
+      h('div',{class:'add'},newName,newArea,h('button',{class:'btn alt',onclick:addCat},'Add'))),
+    h('section',null,h('div',{class:'lab'},'Your data'),h('div',{class:'sub'},'Everything stays on this device. A backup is one file you keep; restoring it only adds, it never erases newer work.'),
+      h('div',{class:'row',style:'margin-top:10px'},fileIn,h('button',{class:'btn alt',onclick:download},'Download backup'),h('button',{class:'btn alt',onclick:()=>fileIn.click()},'Restore backup'))));
+}
 function draw(){
   const now=Date.now(),today=key(new Date(now));
-  const body=tab==='week'?weekView(now,today):tab==='log'?logView(now,today):todayView(now,today);
-  const tabs=h('nav',{class:'tabs','aria-label':'Sections'},['today','week','log'].map(t=>h('button',{'aria-current':t===tab?'page':null,onclick:()=>{tab=t;draw();window.scrollTo(0,0)}},t[0].toUpperCase()+t.slice(1))));
+  const body=tab==='week'?weekView(now,today):tab==='log'?logView(now,today):tab==='settings'?settingsView():todayView(now,today);
+  const tabs=h('nav',{class:'tabs','aria-label':'Sections'},['today','week','log','settings'].map(t=>h('button',{'aria-current':t===tab?'page':null,onclick:()=>{tab=t;draw();window.scrollTo(0,0)}},t[0].toUpperCase()+t.slice(1))));
   const ae=document.activeElement,keepVal=ae&&ae.tagName==='INPUT'?ae.value:null,hadFocus=ae&&ae.tagName==='INPUT';
   root.replaceChildren(...[h('main',null,(saveFailed||volatile)?h('div',{class:'err',role:'alert',style:'margin:0 0 12px;font-size:15px'},volatile?'This browser will not let the app save (private window?). What you log lasts only until you close this page.':'This device cannot save right now (storage full or blocked). Recent changes may be lost when you close the page.'):null,body),tabs,toast?h('div',{class:'toast',role:'status'},toast.text,toast.undo?h('button',{onclick:()=>{const u=toast.undo;toast=null;u()}},'Undo'):null):null].filter(Boolean));
   if(hadFocus){const i=root.querySelector('input');if(i){i.value=keepVal;i.focus()}}
