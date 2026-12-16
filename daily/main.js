@@ -1,5 +1,5 @@
-import {firstRun,loadLog,saveLog,K} from './core/store.js';
-import {ensureCats,setCats,newCatId} from './core/cats.js';
+import {firstRun,loadLog,saveLog,K,isPaused,holdPause,resumeStreak} from './core/store.js';
+import {ensureCats,setCats,newCatId,catNames} from './core/cats.js';
 import {AREAS} from './core/areas.js';
 import {makeBackup,restoreBackup} from './core/backup.js';
 import {getConfig,setMode,dayMode,setConfig} from './core/config.js';
@@ -17,7 +17,7 @@ const root=document.getElementById('app');
 /* if this browser blocks storage (private mode), work in memory for this visit and say so */
 let volatile=false;
 const ls=(()=>{try{const t=window.localStorage;t.getItem('dt1-probe');return t}catch(e){volatile=true;const m=new Map();return{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v))},removeItem:k=>{m.delete(k)},key:i=>[...m.keys()][i]||null,get length(){return m.size}}}})();
-let saveFailed=false;
+let saveFailed=false,meta=null;
 let log,tab='today',selCat=null,toast=null,toastTimer=null,saveTimer=null,addMsg='';
 const ui={get(k){try{return ls.getItem('dt1-ui-'+k)}catch(e){return null}},set(k,v){try{ls.setItem('dt1-ui-'+k,v)}catch(e){}}};
 
@@ -81,13 +81,14 @@ function header(now,today,plan,st,cs){
   const sel=h('select',{class:'pill','aria-label':'Kind of day',onchange:ev=>change(()=>setMode(log,today,ev.target.value))},
     cfg.modes.map(m=>h('option',{value:m.id,selected:m.id===plan.mode.id},m.n)));
   const bits=[];
-  bits.push('Streak '+st.current+(st.current===1?' day':' days'));
+  bits.push('Streak '+st.current+(st.current===1?' day':' days')+(plan.floor.frozen?' (paused)':''));
   if(cs!=null)bits.push('Consistency '+cs);
   return h('div',null,h('div',{class:'top'},h('div',{class:'date'},longDate(new Date(now))),sel),h('div',{class:'meta'},bits.join(' · ')));
 }
 function statusBlock(plan,st){
   const f=plan.floor;let big,sub;
-  if(f.paused&&f.doneH<=0){big=plan.mode.n+' day';sub='Nothing needed. Your streak is protected.'}
+  if(f.frozen){big='Paused';sub='Your streak is held at '+st.current+' while you try the new tracker.'+(f.doneH>0?' · '+dur(f.doneH)+' logged':'')}
+  else if(f.paused&&f.doneH<=0){big=plan.mode.n+' day';sub='Nothing needed. Your streak is protected.'}
   else if(f.met){big='Day kept';sub=dur(f.doneH)+' logged'+(f.paused?'':' · minimum '+dur(f.needH))}
   else{big=dur(Math.max(0,f.needH-f.doneH))+' to keep the day';sub=dur(f.doneH)+' of '+dur(f.needH)+' minimum'+(st.atRisk?' · streak '+st.current+' at risk':'')}
   const pct=f.needH>0?Math.min(100,f.doneH/f.needH*100):f.met?100:0;
@@ -155,7 +156,7 @@ function weekView(now,today){
     h('section',null,h('div',{class:'lab'},'Kinds of day'),h('div',{class:'sub'},days.map((d,i)=>L[i]+' '+plan.modeWeek[i]).join(' · '))));
 }
 function logView(now,today){
-  const cs=cats(),nameOf=id=>(cs.find(c=>c.id===id)||{n:'Other'}).n;
+  const names=catNames(log),nameOf=id=>names[id]||'Other';
   const since=fk(addk(today,-6)).getTime();
   const spans=log.live('span').filter(s=>s.start>=since&&s.end>s.start&&s.start<=now).sort((a,b)=>b.start-a.start).slice(0,60);
   const file=h('input',{type:'file',accept:'.ics,text/calendar',style:'display:none',onchange:e=>{importFile(e.target.files[0]);e.target.value=''}});
@@ -182,13 +183,16 @@ function settingsView(){
       const nm=h('input',{type:'text',maxlength:'30',value:c.n,'aria-label':'Name of '+c.n,style:'flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px'});
       nm.addEventListener('change',()=>{const v=nm.value.trim();if(!v){nm.value=c.n;return showToast('A category needs a name')}saveCat(c.id,{n:v})});
       const ar=h('select',{class:'pill','aria-label':'Area of '+c.n,onchange:e=>saveCat(c.id,{area:e.target.value})},AREAS.map(a=>h('option',{value:a.id,selected:a.id===c.area},a.n)));
-      return h('div',{class:'logrow',style:'gap:8px'},nm,ar)}),
+      return h('div',{class:'logrow',style:'gap:8px'},nm,ar,cs.length>1?h('button',{class:'link',onclick:()=>{const r=setCats(log,cs.filter(x=>x.id!==c.id));if(!r.ok)return showToast(r.error);persist();showToast('Hidden. Your past time keeps its meaning.',()=>{setCats(log,cs);persist();draw()});draw()}},'Hide'):null)}),
       h('div',{class:'add'},newName,newArea,h('button',{class:'btn alt',onclick:addCat},'Add'))),
+    h('section',null,h('div',{class:'lab'},'Streak'),isPaused(meta)?h('div',null,h('div',{class:'sub'},'Paused at '+streak(log,key(new Date()),Date.now()).current+' days while you try the new tracker. It neither counts nor breaks. When you are ready, start counting from today.'),
+      h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn alt',onclick:()=>{if(!confirm('Start counting your streak from today? Days from today on count again, and a missed day will reset it.'))return;const m=resumeStreak(ls,log,meta);if(m){persist();meta=m;showToast('Streak counting from today')}else showToast('Could not save that');draw()}},'Start counting from today'))):h('div',{class:'sub'},'Counting normally. A missed day resets it; rest and sick days never do.')),
     h('section',null,h('div',{class:'lab'},'Your data'),h('div',{class:'sub'},'Everything stays on this device. A backup is one file you keep; restoring it only adds, it never erases newer work.'),
       h('div',{class:'row',style:'margin-top:10px'},fileIn,h('button',{class:'btn alt',onclick:download},'Download backup'),h('button',{class:'btn alt',onclick:()=>fileIn.click()},'Restore backup'))));
 }
 function draw(){
   const now=Date.now(),today=key(new Date(now));
+  if(meta&&holdPause(log,meta,now))persist();
   const body=tab==='week'?weekView(now,today):tab==='log'?logView(now,today):tab==='settings'?settingsView():todayView(now,today);
   const tabs=h('nav',{class:'tabs','aria-label':'Sections'},['today','week','log','settings'].map(t=>h('button',{'aria-current':t===tab?'page':null,onclick:()=>{tab=t;draw();window.scrollTo(0,0)}},t[0].toUpperCase()+t.slice(1))));
   const ae=document.activeElement,keepVal=ae&&ae.tagName==='INPUT'?ae.value:null,hadFocus=ae&&ae.tagName==='INPUT';
@@ -199,7 +203,7 @@ function tick(){const c=document.getElementById('clock');if(c&&c.dataset.live){c
 
 /* ---------- start ---------- */
 try{
-  const r=firstRun(ls);log=r.log;
+  const r=firstRun(ls);log=r.log;meta=r.meta;
   if(ensureCats(log))persist();
   const sig=parseSignal(location.search);if(sig){recordSignal(log,sig);try{history.replaceState(null,'',location.pathname)}catch(e){}persist()}
   if(pairSignals(log))persist();

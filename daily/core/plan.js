@@ -2,6 +2,7 @@
    and what has actually been recorded. */
 import {secondsByDayArea,weekDays,addk,validKey} from './derive.js';
 import {getConfig,dayMode,scaleFor} from './config.js';
+import {frozen} from './streak.js';
 const H=3600;
 export function goalWeek(log,goal,days,now,sba,cfg){
   /* per day: seconds (time goals) or 1/0 visit (visits goals) */
@@ -17,9 +18,10 @@ export function planFor(log,today,now=Date.now()){
   if(!validKey(today))throw new Error('bad day');
   const cfg=getConfig(log),days=weekDays(today),idx=days.indexOf(today),sba=secondsByDayArea(log,now);
   const modes=days.map(d=>dayMode(log,d,cfg)),mode=modes[idx];
+  const frozenDays=days.map(d=>frozen(log,d));      /* a paused stretch (like the one while the new tracker was built) expects nothing */
   const goals=cfg.goals.map(g=>{
     const perDay=goalWeek(log,g,days,now,sba,cfg),isTime=g.kind==='time',unit=isTime?H:1;
-    const weights=modes.map(m=>scaleFor(m,g.area));
+    const weights=modes.map((m,i)=>frozenDays[i]?0:scaleFor(m,g.area));
     const base=g.weekly,eff=base*weights.reduce((a,b)=>a+b,0)/7;            /* this week's expected amount, after kinds of day */
     const doneW=perDay.slice(0,idx+1).reduce((a,b)=>a+b,0)/unit;           /* up to and including today */
     const doneBefore=perDay.slice(0,idx).reduce((a,b)=>a+b,0)/unit,doneToday=perDay[idx]/unit;
@@ -41,7 +43,7 @@ export function planFor(log,today,now=Date.now()){
   });
   const floorAreas=new Set(cfg.goals.map(g=>g.area)),sbd=sba[today]||{};
   let sec=0;Object.keys(sbd).forEach(a=>{if(floorAreas.has(a))sec+=sbd[a]});
-  const floor={needH:mode.floorH,doneH:sec/H,met:sec>=mode.floorH*H-1e-6,paused:mode.paused};
+  const floor={needH:mode.floorH,doneH:sec/H,met:sec>=mode.floorH*H-1e-6,paused:mode.paused||frozenDays[idx],frozen:frozenDays[idx]};
   const order={behind:0,ontrack:1,done:2,missed:3,off:4};
   const focus=goals.filter(g=>g.state!=='done'&&g.state!=='off'&&g.todayLeft>1e-9||g.mustToday).sort((a,b)=>(order[a.state]-order[b.state])||(b.todayLeft-a.todayLeft)).map(g=>g.id);
   return {day:today,week:days,mode,modeWeek:modes.map(m=>m.id),goals,floor,focus};

@@ -32,3 +32,6 @@ export function setCats(log,list,now=Date.now()){
   return{ok:true,cats};
 }
 export function newCatId(log,now=Date.now()){return 'u:'+now.toString(36)+Math.random().toString(36).slice(2,6)}
+
+/* every name ever given to a category id (newest wins), so hidden or renamed categories still read properly in old entries */
+export function catNames(log){const m={};log.live('config').filter(c=>Array.isArray(c.cats)).sort((a,b)=>a.ts-b.ts).forEach(c=>c.cats.forEach(x=>{if(x&&x.id)m[x.id]=x.n}));return m}

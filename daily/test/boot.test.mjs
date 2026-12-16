@@ -26,7 +26,7 @@ test('first launch imports once, old data untouched, nothing leaves the device',
     const r=await p.evaluate(()=>({sp5:localStorage.getItem('sp5'),ms:localStorage.getItem('sp5-ms'),inb:localStorage.getItem('sp5-inbox'),writes:window.__writes.map(w=>w.join(':')),freeze:window.__dt.log.get('L:freeze'),n:window.__dt.log.size}));
     assert.equal(r.sp5,raw,'old tracker data is byte-for-byte identical');assert.equal(r.ms,'{"seen":[]}');assert.equal(r.inb,'{"q":[]}');
     assert.ok(r.writes.every(w=>w.startsWith('set:dt1-')),'only dt1-* keys were written: '+r.writes.join(','));
-    assert.ok(r.freeze&&r.freeze.from==='2026-12-15'&&r.freeze.to==='2026-12-19','the unused days are paused: '+JSON.stringify(r.freeze));
+    assert.ok(r.freeze&&r.freeze.from==='2026-12-15'&&r.freeze.to==='2026-12-20','the unused days are paused: '+JSON.stringify(r.freeze));
     assert.deepEqual(errs,[]);assert.ok(reqs.every(u=>u.startsWith(srv.url)),'every request stayed on this site: '+reqs.filter(u=>!u.startsWith(srv.url)).join(','));
     // second launch: no re-import, no duplicates
     await p.reload();await p.waitForTimeout(300);

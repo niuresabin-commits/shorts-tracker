@@ -42,7 +42,7 @@ section{margin-top:28px}
 .logrow:first-of-type{border-top:0}
 .logrow .t{font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums}
 .wk{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;align-items:end;height:56px;margin:8px 0 2px}
-.wk div{background:var(--soft);border-radius:3px;position:relative;min-height:3px}
+.wk div{background:var(--soft);border-radius:3px;position:relative;min-height:3px;width:60%;max-width:34px;margin:0 auto}
 .wk div i{position:absolute;left:0;right:0;bottom:0;background:var(--bar);border-radius:3px}
 .wkl{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:11px;color:var(--mut);text-align:center}
 .wkl .today{color:var(--ink);font-weight:700}
