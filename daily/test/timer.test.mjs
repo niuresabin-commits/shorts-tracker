@@ -89,3 +89,10 @@ test('quickadd: results are always sane spans (random fuzz)',()=>{
   for(let i=0;i<3000;i++){const s=Array.from({length:1+Math.floor(rnd()*4)},()=>words[Math.floor(rnd()*words.length)]).join(' ');
     const r=parseQuick(s,now,cats);if(r.ok){assert.ok(r.end>r.start,s);assert.ok(r.end<=now+60000,s);assert.ok(r.minutes>=1&&r.minutes<=960,s)}}
 });
+
+test('timer: a forgotten timer counts at most 12 hours, and finishing with an earlier stop fixes it',()=>{
+  const log=new Log(),t0=at(2026,12,16,9);T.start(log,'c1',t0);
+  const sec=secondsByDay(log,t0+30*3600e3);const tot=Object.values(sec).reduce((a,o)=>a+(o.c1||0),0);assert.equal(tot,12*3600);
+  const f=T.finish(log,t0+30*3600e3,{endMs:t0+2*3600e3});assert.equal(f.seconds,7200);
+  assert.equal(Object.values(secondsByDay(log,t0+30*3600e3)).reduce((a,o)=>a+(o.c1||0),0),7200);
+});

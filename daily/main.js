@@ -96,7 +96,8 @@ function timerBlock(now){
   const box=h('div',{class:'timer'});
   if(t){
     const cat=cs.find(c=>c.id===t.cat),run=T.running(log);
-    box.append(h('div',{class:'lab'},(cat?cat.n:'Timer')+(run?'':' · paused')),h('div',{class:'clock',id:'clock','data-live':run?'1':''},clock(T.elapsedSec(t,now))),
+    const long=run&&T.elapsedSec(t,now)>2*3600;
+    box.append(h('div',{class:'lab'},(cat?cat.n:'Timer')+(run?'':' · paused')),long?h('div',{class:'sub',style:'margin-bottom:6px'},'Running a long time. Forgot to stop? Use “I stopped earlier”.'):null,h('div',{class:'clock',id:'clock','data-live':run?'1':''},clock(T.elapsedSec(t,now))),
       h('div',{class:'row',style:'margin-top:12px'},
         run?h('button',{class:'btn alt',onclick:()=>change(()=>T.pause(log))},'Pause'):h('button',{class:'btn alt',onclick:()=>change(()=>T.resume(log))},'Resume'),
         h('button',{class:'btn',onclick:finishTimer},'Finish'),

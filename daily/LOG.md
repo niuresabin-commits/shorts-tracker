@@ -54,3 +54,8 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - Tests: 89 in 4 time zones.
 - Hint if asked: "Locked down tighter than anything you've used."
 - Still needs the user: (a) OK + SQL to turn on sync, (b) explicit approval and an install window for the Mac helper.
+
+## Scheduled check-in, Day 2 (16 Dec, 10:00)
+- Day 2's goal (goals, kinds of day, pace, timer, screens) was already done and logged earlier today; the build is ahead of the calendar (Day 6 scope reached).
+- Added today: forgotten-timer safety. A timer left running counts at most 12 hours until it is finished, and after 2 hours the screen says so and points to "I stopped earlier". Tested.
+- Still waiting on the owner: sync go-ahead (+ SQL) and approval for the Mac helper. Nothing downloaded, nothing private touched.

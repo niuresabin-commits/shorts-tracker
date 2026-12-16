@@ -19,7 +19,7 @@ export function secondsByDay(log,now=Date.now()){
       if(hi>lo){const k=key(x),s=(hi-lo)/1000,o=out[k]||(out[k]={});o[cat]=(o[cat]||0)+s}}
   };
   log.live('span').forEach(e=>add(e.cat,e.start,e.end));
-  log.live('timer').forEach(t=>(Array.isArray(t.segs)?t.segs:[]).forEach(g=>{if(Array.isArray(g))add(t.cat,g[0],g[1])}));   /* a running timer counts live */
+  log.live('timer').forEach(t=>(Array.isArray(t.segs)?t.segs:[]).forEach(g=>{if(Array.isArray(g))add(t.cat,g[0],g[1]==null?(+g[0]||0)+12*3600e3:g[1])}));   /* a timer left running counts at most 12 hours until you finish it */   /* a running timer counts live */
   return out;
 }
 export const totalSeconds=(byCat)=>Object.keys(byCat||{}).reduce((s,c)=>s+byCat[c],0);
