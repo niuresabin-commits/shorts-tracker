@@ -35,3 +35,6 @@ shows minutes per app over the last 7 days (lock screen and idle time hidden) so
 ## Honest notes
 - Tested here with made-up samples (the exporter, 8 tests). The sampler itself only runs on a Mac, so `dt-check.sh` is there so you can see it work before installing.
 - A block of 10+ minutes in one counted app (gaps under 3 minutes are bridged, idle over 2 minutes is ignored) becomes one suggestion. A block still in progress is held back until it is finished.
+
+## Automatic (no files to pick)
+Every ~10 minutes the helper refreshes one file, `~/DailyTracker/coding.ics` (the folder is made by `install.sh`; delete the folder to stop it). In the app, open **Settings → Mac helper → Connect helper file** and choose that file once. After that the app reads only that file while it is open and adds your coding time by itself: only finished blocks of the last 7 days that overlap nothing you already logged (anything else waits as "Found for you"). Every automatic add can be undone, and a file that is not the helper's is refused. Works in Chrome on a computer; the browser may ask once per visit to allow reading the file.

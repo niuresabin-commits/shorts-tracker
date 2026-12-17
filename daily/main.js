@@ -11,7 +11,8 @@ import {parseQuick,catsFromLog} from './core/quickadd.js';
 import {ev} from './core/events.js';
 import {clock,dur,num1,longDate,hhmm} from './core/format.js';
 import {noticed,weeklyReview} from './core/insights.js';
-import {pending,accept,dismiss,importICS,parseSignal,recordSignal,pairSignals} from './core/ingest.js';
+import {pending,accept,dismiss,importICS,isHelperFile,parseSignal,recordSignal,pairSignals} from './core/ingest.js';
+import {linkSupported,chooseLink,saveLink,readLink,forgetLink} from './core/link.js';
 
 const root=document.getElementById('app');
 /* if this browser blocks storage (private mode), work in memory for this visit and say so */
@@ -61,13 +62,53 @@ function suggestBlock(now){
   const list=pending(log,now);if(!list.length)return null;const cs=cats(),nameOf=id=>(cs.find(c=>c.id===id)||{n:'Other'}).n;
   return h('section',null,h('h2',{class:'lab'},'Found for you'),list.slice(0,3).map(sg=>h('div',{class:'goal'},
     h('div',{class:'h'},h('span',{class:'n'},nameOf(sg.cat)),h('span',{class:'v'},hhmm(sg.start)+'–'+hhmm(sg.end)+' · '+dur((sg.end-sg.start)/3600000))),
-    h('div',{class:'sub'},(sg.src==='phone'?'From your phone':'From your calendar')+(sg.note?' · '+sg.note:'')),
+    h('div',{class:'sub'},(sg.src==='phone'?'From your phone':sg.src==='helper'?'From your Mac':'From your calendar')+(sg.note?' · '+sg.note:'')),
     h('div',{class:'row'},h('button',{class:'btn',onclick:()=>doAccept(sg,false)},'Add'),h('button',{class:'btn alt',onclick:()=>doAccept(sg,true)},'Change'),h('button',{class:'link',onclick:()=>doDismiss(sg)},'Dismiss')))),
     list.length>3?h('div',{class:'sub'},(list.length-3)+' more waiting'):null);
 }
+const autoOn=()=>ui.get('auto')!=='0';
+function announce(r,from){
+  if(!r.ok)return showToast(r.error);
+  if(r.added.length){const ids=r.added.map(x=>x.id),tot=r.added.reduce((a,x)=>a+(x.end-x.start),0);
+    showToast('Added '+r.added.length+' block'+(r.added.length>1?'s':'')+' ('+dur(tot/3600000)+') from '+from,()=>{ids.forEach(i=>log.remove(i));persist();draw()})}
+  else showToast(r.made?r.made+' found. See Today.':'Nothing new.');
+}
 function importFile(file){
   if(!file)return;if(file.size>2e6)return showToast('That file is too big (over 2 MB)');
-  const fr=new FileReader();fr.onload=()=>{const r=importICS(log,String(fr.result));persist();showToast(r.ok?(r.made?r.made+' found. See Today.':'Nothing new that names a goal.'):r.error);draw()};fr.onerror=()=>showToast('Could not read that file');fr.readAsText(file)}
+  const fr=new FileReader();fr.onload=()=>{const text=String(fr.result),helper=isHelperFile(text);
+    if(helper&&autoOn()&&T.current(log)){showToast('Finish or discard the timer first, so time is not counted twice');return}
+    const r=importICS(log,text,Date.now(),{auto:autoOn()});persist();announce(r,helper?'your Mac':'that file');draw()};fr.onerror=()=>showToast('Could not read that file');fr.readAsText(file)}
+/* the Mac helper's file, remembered after you chose it once (see core/link.js) */
+let linkState='none',linkBusy=false;
+async function checkLink({withTap=false,force=false}={}){
+  if(!linkSupported()||linkBusy||ui.get('link')!=='1')return;
+  if(T.current(log)){if(withTap)showToast('Finish or discard the timer first, so time is not counted twice');return}
+  linkBusy=true;let changed=false;
+  try{
+    const r=await readLink({withTap});if(r.state!==linkState){linkState=r.state;changed=true}
+    if(r.state==='ok'){
+      ui.set('link-last',String(Date.now()));
+      if(force||String(r.mod)!==ui.get('link-mod')){
+        const res=importICS(log,r.text,Date.now(),{auto:autoOn()});ui.set('link-mod',String(r.mod));
+        if(res.ok){persist();if(res.added.length||res.made||force)announce(res,'your Mac');changed=true}
+      }
+    }
+  }catch(e){console.error(e)}finally{linkBusy=false}
+  if(changed)draw();
+}
+async function connectLink(){
+  const c=await chooseLink();if(!c.ok){if(!c.cancelled)showToast(c.error);return}
+  let text;try{const f=await c.handle.getFile();if(f.size>2e6)return showToast('That file is too big');text=await f.text()}catch(e){return showToast('Could not read that file')}
+  if(!isHelperFile(text))return showToast('That is not the Mac helper file. Look for coding.ics in the DailyTracker folder.');
+  if(!await saveLink(c.handle))return showToast('This browser could not remember the file');
+  ui.set('link','1');ui.set('link-mod','');linkState='ok';await checkLink({withTap:true,force:true});draw();
+}
+async function disconnectLink(){await forgetLink();ui.set('link','0');linkState='none';showToast('Disconnected. Nothing was deleted.');draw()}
+function linkAsk(){
+  if(ui.get('link')!=='1'||(linkState!=='ask'&&linkState!=='missing'&&linkState!=='denied'))return null;
+  return h('section',null,linkState==='ask'?h('div',{class:'row'},h('button',{class:'btn alt',onclick:()=>checkLink({withTap:true})},'Update from your Mac'),h('span',{class:'sub'},'The browser needs one tap to read the helper file.')):
+    h('div',{class:'sub'},linkState==='denied'?'The browser blocked the helper file. Connect it again in Settings.':'The helper file is missing. Is the helper running? You can also reconnect it in Settings.'));
+}
 function toggleVisit(goalId,day){
   const id='done:'+goalId+':'+day,cur=log.get(id);
   if(cur){log.remove(id);persist();showToast('Removed',()=>{log.restore(cur);persist();draw()});}
@@ -137,7 +178,7 @@ function todayView(now,today){
   const next=plan.focus.length?plan.goals.find(g=>g.id===plan.focus[0]):null;
   return h('div',null,header(now,today,plan,st,cs),statusBlock(plan,st),
     next&&!plan.floor.paused?h('div',{class:'sub'},'Next: '+next.n+(next.kind==='time'?' · '+dur(next.todayLeft):'')):null,
-    suggestBlock(now),
+    linkAsk(),suggestBlock(now),
     h('section',null,timerBlock(now)),
     h('section',null,h('h2',{class:'lab'},'This week'),plan.goals.map(g=>goalRow(g,today))));
 }
@@ -161,11 +202,22 @@ function logView(now,today){
   const spans=log.live('span').filter(s=>s.start>=since&&s.end>s.start&&s.start<=now).sort((a,b)=>b.start-a.start).slice(0,60);
   const file=h('input',{type:'file',accept:'.ics,text/calendar',style:'display:none',onchange:e=>{importFile(e.target.files[0]);e.target.value=''}});
   return h('div',null,h('h1',{class:'date'},'Recent'),h('div',{class:'row'},file,h('button',{class:'link',onclick:()=>file.click()},'Find time in a calendar file (.ics)')),
-    spans.length?h('section',null,spans.map(s=>h('div',{class:'logrow'},h('div',null,h('div',null,nameOf(s.cat)),h('div',{class:'t'},key(new Date(s.start))+' · '+hhmm(s.start)+'–'+hhmm(Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/3600000))),h('button',{class:'link',onclick:()=>deleteSpan(s)},'Delete')))):h('div',{class:'empty'},'Nothing logged in the last 7 days.'));
+    spans.length?h('section',null,spans.map(s=>h('div',{class:'logrow'},h('div',null,h('div',null,nameOf(s.cat)+(s.src==='helper'?' · from your Mac':'')),h('div',{class:'t'},key(new Date(s.start))+' · '+hhmm(s.start)+'–'+hhmm(Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/3600000))),h('button',{class:'link',onclick:()=>deleteSpan(s)},'Delete')))):h('div',{class:'empty'},'Nothing logged in the last 7 days.'));
 }
 function numInput(val,{min=0,max=100,step=.5,label,onchange}){
   const i=h('input',{type:'number',inputmode:'decimal',min:String(min),max:String(max),step:String(step),value:String(val),'aria-label':label,style:'width:84px;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px'});
   i.addEventListener('change',()=>{const v=parseFloat(i.value);if(!(v>=min&&v<=max)){i.value=String(val);showToast('Enter a number from '+min+' to '+max);return}onchange(v)});return i}
+function macSection(){
+  const lab=h('h2',{class:'lab'},'Mac helper');
+  if(!linkSupported())return h('section',null,lab,h('div',{class:'sub'},'Automatic reading works in Chrome on a computer. Here you can still pick the helper file by hand (Log tab).'));
+  const on=ui.get('link')==='1',last=+ui.get('link-last')||0;
+  const status={ok:last?'Last checked '+hhmm(last)+'.':'',ask:'The browser needs one tap to read it again: use "Check now".',denied:'The browser blocked the file. Disconnect and connect it again.',missing:'The file is missing. Is the helper running?',big:'That file is too big.',none:''}[linkState]||'';
+  return h('section',null,lab,
+    h('div',{class:'sub'},on?'Connected to one file. The app reads only that file, only while it is open, and adds only coding time that overlaps nothing you logged. '+status
+      :'Connect the helper\'s file once (DailyTracker folder, coding.ics) and your computer time arrives here by itself. Nothing else on your computer is opened.'),
+    on?h('div',{class:'logrow'},h('span',null,'Add what it finds automatically'),h('button',{class:'btn alt','aria-label':'Add what it finds automatically','aria-pressed':String(autoOn()),onclick:()=>{ui.set('auto',autoOn()?'0':'1');draw()}},autoOn()?'On':'Off')):null,
+    h('div',{class:'row',style:'margin-top:10px'},on?[h('button',{class:'btn alt',onclick:()=>checkLink({withTap:true,force:true})},'Check now'),h('button',{class:'link',onclick:disconnectLink},'Disconnect')]:h('button',{class:'btn alt',onclick:connectLink},'Connect helper file')));
+}
 function settingsView(){
   const cfg=getConfig(log),cs=cats();
   const saveGoal=(id,v)=>change(()=>setConfig(log,Object.assign({},cfg,{goals:cfg.goals.map(g=>g.id===id?Object.assign({},g,{weekly:v}):g)})));
@@ -185,6 +237,7 @@ function settingsView(){
       const ar=h('select',{class:'pill','aria-label':'Area of '+c.n,onchange:e=>saveCat(c.id,{area:e.target.value})},AREAS.map(a=>h('option',{value:a.id,selected:a.id===c.area},a.n)));
       return h('div',{class:'logrow',style:'gap:8px'},nm,ar,cs.length>1?h('button',{class:'link',onclick:()=>{const r=setCats(log,cs.filter(x=>x.id!==c.id));if(!r.ok)return showToast(r.error);persist();showToast('Hidden. Your past time keeps its meaning.',()=>{setCats(log,cs);persist();draw()});draw()}},'Hide'):null)}),
       h('div',{class:'add'},newName,newArea,h('button',{class:'btn alt',onclick:addCat},'Add'))),
+    macSection(),
     h('section',null,h('h2',{class:'lab'},'Streak'),isPaused(meta)?h('div',null,h('div',{class:'sub'},'Paused at '+streak(log,key(new Date()),Date.now()).current+' days while you try the new tracker. It neither counts nor breaks. When you are ready, start counting from today.'),
       h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn alt',onclick:()=>{if(!confirm('Start counting your streak from today? Days from today on count again, and a missed day will reset it.'))return;const m=resumeStreak(ls,log,meta);if(m){persist();meta=m;showToast('Streak counting from today')}else showToast('Could not save that');draw()}},'Start counting from today'))):h('div',{class:'sub'},'Counting normally. A missed day resets it; rest and sick days never do.')),
     h('section',null,h('h2',{class:'lab'},'Your data'),h('div',{class:'sub'},'Everything stays on this device. A backup is one file you keep; restoring it only adds, it never erases newer work.'),
@@ -207,13 +260,15 @@ try{
   if(ensureCats(log))persist();
   const sig=parseSignal(location.search);if(sig){recordSignal(log,sig);try{history.replaceState(null,'',location.pathname)}catch(e){}persist()}
   if(pairSignals(log))persist();
-  window.__dt={get log(){return log},draw,flush,startTimer,quickAdd};
+  window.__dt={get log(){return log},draw,flush,startTimer,quickAdd,checkLink};
+  checkLink();
   draw();
   setInterval(tick,1000);
   setInterval(()=>{if(document.visibilityState==='visible'&&!document.activeElement.matches('input'))draw()},30000);
+  setInterval(()=>{if(document.visibilityState==='visible')checkLink()},120000);
   /* another tab saved something: merge it in, never replace */
   window.addEventListener('storage',e=>{if(e.key===K.events){log.merge(loadLog(ls));draw()}});
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush();else{log.merge(loadLog(ls));draw()}});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush();else{log.merge(loadLog(ls));draw();checkLink()}});
   window.addEventListener('pagehide',flush);
   if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(()=>{});
 }catch(e){root.textContent='Something went wrong while opening your data. Nothing was changed.';console.error(e)}

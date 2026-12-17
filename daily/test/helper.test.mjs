@@ -41,7 +41,7 @@ test('output is stable (same input, same file) and feeds the app: suggestions ap
   const s=[...mins('Terminal',0,45),...mins('Notion',100,30)];const a=run(s,LATER),b=run(s,LATER);assert.equal(a,b);
   const log=new Log();ensureCats(log,1);const now=LATER*1000;
   const r=importICS(log,a,now);assert.equal(r.made,2,JSON.stringify(r));assert.equal(importICS(log,a,now).made,0);
-  const p=pending(log,now);assert.deepEqual(p.map(x=>x.cat).sort(),['a:dev','a:study']);assert.ok(p.every(x=>x.src==='calendar'));
+  const p=pending(log,now);assert.deepEqual(p.map(x=>x.cat).sort(),['a:dev','a:study']);assert.ok(p.every(x=>x.src==='helper'));
 });
 test('dt-apps lists active minutes per app, hides the lock screen and idle time',()=>{
   const f=path.join(tmp,'apps.log');fs.writeFileSync(f,[...mins('Claude',0,20),...mins('Google Chrome',30,5),...mins('loginwindow',40,500),...mins('Terminal',50,9,900),...mins('Old',-9999,50)].map(s=>s.join('|')).join('\n')+'\n');
@@ -56,4 +56,24 @@ test('the helper scripts record only what they say, and talk to nothing',()=>{
   all.forEach(([f,t])=>{assert.doesNotMatch(t,/\b(curl|wget|nc|ssh|scp|rsync|osascript|screencapture|sudo|security|keychain|pbpaste|sqlite3|defaults)\b/,f+' uses something it should not');assert.doesNotMatch(t,/https?:\/\//,f)});
   const s=all[0][1];assert.match(s,/echo "\$NOW\|\$APP\|\$IDLE"/);assert.doesNotMatch(s.replace(/#.*$/gm,''),/window|title|url|AXTitle|osascript/i);
   assert.match(fs.readFileSync(path.join(H,'install.sh'),'utf8'),/gui\/\$\(id -u\)/,'per-user agent, no admin');
+});
+test('helper file: added by itself only when safe; other calendars and overlaps stay suggestions',()=>{
+  const s=[...mins('Terminal',0,30),...mins('Terminal',60,30),...mins('Terminal',200,20)];
+  const text=run(s,LATER),now=LATER*1000;
+  const log=new Log();ensureCats(log,1);
+  /* the second block overlaps time already logged by hand for 10 of its 30 minutes: it must not be added by itself */
+  log.add({id:'x1',kind:'span',ts:1,rev:1,cat:'a:dev',start:(T0+80*60)*1000,end:(T0+100*60)*1000});
+  const r=importICS(log,text,now,{auto:true});
+  assert.equal(r.helper,true);assert.equal(r.added.length,2,JSON.stringify(r));assert.ok(r.added.every(x=>x.src==='helper'&&x.cat==='a:dev'));
+  assert.equal(r.made,3);assert.equal(pending(log,now).length,1,'the overlapping block waits for a decision');
+  assert.equal(importICS(log,text,now,{auto:true}).added.length,0,'running it again never adds twice');
+  /* deleted automatic time never comes back */
+  log.remove(r.added[0].id,now);assert.equal(importICS(log,text,now,{auto:true}).added.length,0);
+  /* a plain calendar file (not the helper's) is never added automatically, even with auto on */
+  const plain='BEGIN:VCALENDAR\r\nPRODID:-//someone else//EN\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:20261216T090000Z\r\nDTEND:20261216T100000Z\r\nSUMMARY:Coding\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+  const l2=new Log();ensureCats(l2,1);const r2=importICS(l2,plain,now,{auto:true});assert.equal(r2.helper,false);assert.equal(r2.added.length,0);assert.equal(r2.made,1);
+  /* auto off: everything waits */
+  const l3=new Log();ensureCats(l3,1);assert.equal(importICS(l3,text,now,{auto:false}).added.length,0);
+  /* blocks older than 7 days are only suggested */
+  const l4=new Log();ensureCats(l4,1);assert.equal(importICS(l4,text,now+9*864e5,{auto:true}).added.length,0);
 });

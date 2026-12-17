@@ -12,3 +12,8 @@ echo "$NOW|$APP|$IDLE" >> "$DIR/samples.log"
 if [ -f "$DIR/.pruned" ] && [ -z "$(find "$DIR/.pruned" -mmin +1440 2>/dev/null)" ]; then :; else
   CUT=$((NOW-30*86400)); /usr/bin/awk -F'|' -v c="$CUT" '$1>=c' "$DIR/samples.log" > "$DIR/samples.tmp" && mv "$DIR/samples.tmp" "$DIR/samples.log"; touch "$DIR/.pruned"
 fi
+# every ~10 minutes, refresh the calendar file the app reads: ~/DailyTracker/coding.ics (only if that folder exists; delete the folder to stop)
+OUT="$HOME/DailyTracker/coding.ics"
+if [ -d "$HOME/DailyTracker" ] && { [ ! -f "$OUT" ] || [ -n "$(find "$OUT" -mmin +9 2>/dev/null)" ]; }; then
+  /bin/sh "$DIR/dt-export.sh" > "$OUT.tmp" 2>/dev/null && mv "$OUT.tmp" "$OUT"; rm -f "$OUT.tmp"
+fi

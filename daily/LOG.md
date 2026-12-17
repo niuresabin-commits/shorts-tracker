@@ -101,3 +101,10 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 
 ## Claude app counted as development (17 Dec) — owner said "only count Claude"
 - Added one line `Claude=dev` to `~/.daily-tracker/apps.conf` on the Mac (backup kept as `apps.conf.bak`). Chrome is NOT counted. Exporter now finds coding blocks from the real samples; saved as `~/Downloads/my-coding-blocks.ics` for the owner to pick in the app (suggestions only, nothing is added without a tap).
+
+## No more clicking Add / picking files (17 Dec, afternoon) — owner's request
+- Owner: "I don't want to keep clicking Add, and I don't want to keep dragging the file in (what if I pick the wrong file?)".
+- Mac helper now refreshes ONE file every ~10 min: `~/DailyTracker/coding.ics` (folder made by install; delete it to stop).
+- App: Settings -> "Mac helper" -> connect that file ONCE. The browser remembers only a reference (IndexedDB, `core/link.js`), the app reads only that file while open (Chrome on a computer; may ask for one tap per visit; elsewhere the manual picker remains). Wrong file refused (must carry the helper's header).
+- Auto-add rules (tested): only the helper's file; only finished blocks of the last 7 days; only if they overlap NOTHING already logged (anything else waits as "Found for you"); not while a timer is open (would double count); every batch has Undo and undone/deleted time never returns; toggle On/Off in Settings; other calendar files are never added automatically; Log marks such time "from your Mac".
+- Tests: 111 passing in 4 time zones (new: link.test.mjs, an auto-add test in helper.test.mjs).
