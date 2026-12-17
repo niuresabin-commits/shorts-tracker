@@ -126,7 +126,7 @@ const syncCfg=()=>{try{const v=JSON.parse(ls.getItem('dt1-sync'));return v&&type
 const setSyncCfg=v=>{try{v?ls.setItem('dt1-sync',JSON.stringify(v)):ls.removeItem('dt1-sync')}catch(e){}};
 const loadSync=async()=>syncMod||(syncMod=await import('./core/sync.js'));
 const calmDraw=()=>{const a=document.activeElement;if(!(a&&a.matches('input,select')))draw()};
-function syncSoon(){const c=syncCfg();if(!c||!c.on)return;syncDirty=true;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow(false),15000)}
+function syncSoon(){const c=syncCfg();if(!c||!c.on)return;syncDirty=true;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow(false),2000)}
 async function syncToken(m,c){
   if(c.exp&&c.exp-60000>Date.now())return c.access;
   const s=await m.refresh(Object.assign({},m.SERVER,{refresh:c.refresh}));setSyncCfg(Object.assign(syncCfg()||c,s));return s.access;
@@ -137,13 +137,13 @@ async function syncNow(manual){
     const m=await loadSync(),key=await vaultGet('sync-key');
     if(!key)throw new Error('This device needs the passphrase again: turn sync off and on.');
     const tr=m.restTransport(Object.assign({},m.SERVER,{token:await syncToken(m,c)}));
-    syncDirty=false;const r=await m.syncOnce(log,tr,key);
+    syncDirty=false;const r=await m.syncOnce(log,tr,key,{cache:manual?null:c.seen||null,full:!!manual});
     if(holdPause(log,meta,Date.now()))r.pulled++;
-    flush();setSyncCfg(Object.assign(syncCfg()||c,{last:Date.now(),err:''}));
+    flush();setSyncCfg(Object.assign(syncCfg()||c,{last:Date.now(),err:'',seen:r.cache}));
     if(manual)showToast(r.pulled?'Synced · '+r.pulled+' new from your other devices':'Synced · up to date');
     if(r.pulled&&!manual)calmDraw();
   }catch(e){const msg=String(e&&e.message||e);const n=syncCfg();if(n)setSyncCfg(Object.assign(n,{err:msg}));if(manual)showToast(msg)}
-  finally{syncBusy=false;if(tab==='settings')calmDraw()}
+  finally{syncBusy=false;if(syncDirty)syncSoon();if(tab==='settings')calmDraw()}
 }
 async function turnOnSync(create){
   const email=sf.email.trim();
@@ -382,7 +382,9 @@ try{
   setInterval(tick,1000);
   setInterval(()=>{if(document.visibilityState==='visible'&&!document.activeElement.matches('input'))draw()},30000);
   setInterval(()=>{if(document.visibilityState==='visible')checkLink()},120000);
-  setInterval(()=>{if(document.visibilityState==='visible')syncNow(false)},300000);
+  /* while the app is open, check for news from your other devices every 20 s (one tiny request when nothing changed) */
+  setInterval(()=>{if(document.visibilityState==='visible')syncNow(false)},20000);
+  window.addEventListener('online',()=>syncNow(false));
   /* another tab saved something: merge it in, never replace */
   window.addEventListener('storage',e=>{if(e.key===K.events){log.merge(loadLog(ls));draw()}});
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){flush();if(syncDirty)syncNow(false)}else{log.merge(loadLog(ls));draw();checkLink();syncNow(false)}});

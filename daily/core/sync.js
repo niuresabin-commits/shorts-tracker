@@ -17,26 +17,52 @@ export async function connect(tr,passphrase,{iter}={}){
   else{await tr.put(CHECK_ROW,await seal(key,CHECK_ROW,'dt1'),null)}
   return{key,fresh:!chk};
 }
-export async function syncOnce(log,tr,key,{maxTries=4}={}){
-  const buckets=Array.from({length:SHARDS},()=>[]);log.all().forEach(e=>buckets[shardOf(e.id)].push(e));
-  let pulled=0,pushed=0;
-  for(let n=0;n<SHARDS;n++){
-    const name=shardName(n);
-    for(let t=0;;t++){
-      if(t>=maxTries)throw new Error('Sync is busy, try again in a moment.');
-      const remote=await tr.get(name);let theirs=[];
-      if(remote){theirs=await open(key,name,remote.blob);if(!Array.isArray(theirs))throw new Error('bad key or damaged data')}
-      const m=new Map();theirs.forEach(e=>mergeInto(m,e));let gained=0;
-      theirs.forEach(e=>{if(e&&typeof e.id==='string'&&shardOf(e.id)===n&&log.add(e))gained++});
-      /* merged view of this shard */
-      const mine=new Map();log.all().forEach(e=>{if(shardOf(e.id)===n)mergeInto(mine,e)});
-      const same=remote&&mine.size===m.size&&[...mine.values()].every(e=>JSON.stringify(m.get(e.id))===JSON.stringify(e));
-      if(same){pulled+=gained;break}
-      const ok=await tr.put(name,await seal(key,name,[...mine.values()]),remote?remote.u:null);
-      if(ok){pulled+=gained;pushed++;break}
+/* One sync round, built to be quick:
+   1. ask the server for the VERSION of every shard (one tiny request: ids and numbers only),
+   2. download only the shards that changed since we last saw them (one request for all of them),
+   3. upload, in parallel, only the shards where this device has something the server lacks.
+   With nothing new on either side that is a single small request. `cache` remembers {version, fingerprint} per shard;
+   pass {full:true} to ignore it (a manual "Sync now" does, as a safety net). */
+const fpOf=list=>{const a=list.map(e=>JSON.stringify(e)).sort();let h=2166136261;for(const x of a)for(let i=0;i<x.length;i++){h^=x.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return a.length+':'+h};
+const okEvent=(e,n)=>e&&typeof e==='object'&&typeof e.id==='string'&&typeof e.kind==='string'&&shardOf(e.id)===n;
+async function fetchMany(tr,names){
+  const out={};if(!names.length)return out;
+  if(tr.getMany){(await tr.getMany(names)).forEach(r=>{if(r&&names.includes(r.id))out[r.id]={u:r.u,blob:r.blob}})}
+  else await Promise.all(names.map(async n=>{const r=await tr.get(n);if(r)out[n]=r}));
+  return out;
+}
+export async function syncOnce(log,tr,key,{maxTries=4,cache=null,full=false}={}){
+  const seen=full||!cache?{}:cache;let pulled=0,pushed=0;
+  let heads=null;
+  if(tr.heads&&!full){heads={};(await tr.heads()).forEach(r=>{if(r&&typeof r.id==='string')heads[r.id]=r.u})}
+  let todo=[...Array(SHARDS).keys()];
+  for(let t=0;todo.length;t++){
+    if(t>=maxTries)throw new Error('Sync is busy, try again in a moment.');
+    const need=todo.filter(n=>{const nm=shardName(n);if(!heads)return true;if(!(nm in heads))return false;const c=seen[nm];return !(c&&c.u===heads[nm])});
+    const got=await fetchMany(tr,need.map(shardName)),retry=[];
+    /* first read and merge everything that changed (a damaged row stops the round before anything is written) */
+    const remote={};
+    for(const n of todo){
+      const nm=shardName(n);
+      if(need.includes(n)){
+        const r=got[nm];
+        if(r){const theirs=await open(key,nm,r.blob);if(!Array.isArray(theirs))throw new Error('bad key or damaged data');
+          const good=theirs.filter(e=>okEvent(e,n));good.forEach(e=>{if(log.add(e))pulled++});remote[n]={u:r.u,fp:fpOf(good)}}
+        else remote[n]={u:null,fp:fpOf([])};
+      }else if(heads&&!(nm in heads))remote[n]={u:null,fp:fpOf([])};
+      else remote[n]=seen[nm];
     }
+    /* then write, in parallel, only what differs */
+    const buckets=Array.from({length:SHARDS},()=>[]);log.all().forEach(e=>buckets[shardOf(e.id)].push(e));
+    await Promise.all(todo.map(async n=>{
+      const nm=shardName(n),mine=buckets[n],fp=fpOf(mine),rm=remote[n];
+      if(fp===rm.fp){seen[nm]={u:rm.u,fp};return}
+      const ok=await tr.put(nm,await seal(key,nm,mine),rm.u);
+      if(ok){pushed++;seen[nm]={u:rm.u==null?1:rm.u+1,fp}}else{delete seen[nm];retry.push(n)}
+    }));
+    todo=retry;heads=null;           /* someone wrote in between: read those shards again and merge */
   }
-  return{pulled,pushed};
+  return{pulled,pushed,cache:seen};
 }
 /* ---------- the real server (Supabase REST), only used after you turn sync on ---------- */
 /* The owner's own Supabase project (the same one the old tracker used). The key below is the project's PUBLIC key, made to be
@@ -50,6 +76,8 @@ export function restTransport({url,apikey,token,table='dt_sync',fetchFn=globalTh
   const base=url.replace(/\/+$/,'')+'/rest/v1/'+table,H={apikey,Authorization:'Bearer '+token,'Content-Type':'application/json'};
   const enc=encodeURIComponent;
   return{
+    async heads(){const r=await fetchFn(base+'?select=id,u',{headers:H});if(!r.ok)await fail(r);return r.json()},
+    async getMany(ids){const r=await fetchFn(base+'?select=id,u,blob&id=in.('+ids.map(enc).join(',')+')',{headers:H});if(!r.ok)await fail(r);return r.json()},
     async get(id){const r=await fetchFn(base+'?select=u,blob&id=eq.'+enc(id),{headers:H});if(!r.ok)await fail(r);const a=await r.json();return a.length?{u:a[0].u,blob:a[0].blob}:null},
     async put(id,blob,expectedU){
       if(expectedU==null){const r=await fetchFn(base,{method:'POST',headers:Object.assign({Prefer:'resolution=ignore-duplicates,return=representation'},H),body:JSON.stringify({id,blob,u:1})});if(!r.ok)await fail(r);const a=await r.json();return a.length>0}
