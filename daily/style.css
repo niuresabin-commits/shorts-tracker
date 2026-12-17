@@ -50,3 +50,9 @@ section{margin-top:28px}
 .empty{color:var(--mut);font-size:15px;padding:8px 0}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 @media(max-width:360px){.status{font-size:28px}.clock{font-size:36px}}
+.lab.day{display:flex;justify-content:space-between;margin-top:22px}
+button.logrow.tap{width:100%;background:none;border:0;border-top:1px solid var(--line);font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:44px}
+section>button.logrow.tap:first-of-type{border-top:0}
+button.logrow.tap:hover{background:var(--soft,#f6f6f6)}
+.logrow.edit{flex-direction:column;align-items:stretch;gap:10px}
+.lab.day span+span{text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}

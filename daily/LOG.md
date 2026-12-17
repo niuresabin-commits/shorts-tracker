@@ -109,3 +109,12 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - Auto-add rules (tested): only the helper's file; only finished blocks of the last 7 days; only if they overlap NOTHING already logged (anything else waits as "Found for you"); not while a timer is open (would double count); every batch has Undo and undone/deleted time never returns; toggle On/Off in Settings; other calendar files are never added automatically; Log marks such time "from your Mac".
 - Tests: 111 passing in 4 time zones (new: link.test.mjs, an auto-add test in helper.test.mjs).
 - Also: blocks suggested earlier (picked by hand before auto was on) are added at the next check. 112 tests passing in 4 time zones.
+
+## Smoother everyday use (17 Dec, evening) — owner: "make it smoother, easier, a bit futuristic, only important features"
+- Looked at every screen with realistic imported data (phone + Mac widths) and fixed what felt clumsy:
+  - Today: while the streak is paused the big line now shows today's time ("2h 10m today" / "Nothing logged yet") instead of a word that never changes.
+  - Goal notes could say "On pace for today · behind" at once (a paused day expects nothing while the week is behind). Now: "Today: 1h more", "Done for today", "Behind for the week" or "On pace" — never contradictory.
+  - Timer preselects the category you used most in the last 14 days (old Shorts categories no longer come first).
+  - Log: grouped by day ("Today", "Yesterday", "Monday 14 Dec") with day totals, no raw dates. Tap a row to change its category or times (past midnight works, future end refused, Undo after saving); Delete lives there too.
+  - Week: "Kinds of day" now says only what is unusual (or "All normal days so far").
+- New test `log.test.mjs`; ui/pause tests updated for the new wording. 113 passing (pause file re-run in UTC + Sydney after the wording fix).

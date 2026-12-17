@@ -10,7 +10,7 @@ test('while paused: streak is held, nothing breaks as days pass, nothing is expe
     await p.clock.install({time:new Date('2026-12-16T12:00:00Z')});
     await p.addInitScript(r=>{if(localStorage.getItem('sp5')===null)localStorage.setItem('sp5',r)},raw);
     await p.goto(srv.url+'daily/index.html');await p.waitForSelector('.status');
-    let t=await p.textContent('#app');assert.match(t,new RegExp('Streak '+S+' days? \\(paused\\)'));assert.match(t,/Paused/);assert.doesNotMatch(t,/at risk|to keep the day/);
+    let t=await p.textContent('#app');assert.match(t,new RegExp('Streak '+S+' days? \\(paused\\)'));assert.match(t,/Streak held at/);assert.doesNotMatch(t,/at risk|to keep the day/);
     // working while paused does not move the streak
     await p.fill('input[aria-label="Quick add"]','dev 2h');await p.press('input[aria-label="Quick add"]','Enter');
     t=await p.textContent('#app');assert.match(t,new RegExp('Streak '+S+' days? \\(paused\\)'));

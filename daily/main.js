@@ -43,7 +43,9 @@ function change(fn){fn();persist();draw()}
 /* ---------- actions ---------- */
 const cats=()=>catsFromLog(log);
 function currentCat(){const cs=cats();const t=T.current(log);if(t)return t.cat;if(selCat&&cs.some(c=>c.id===selCat))return selCat;
-  const last=ui.get('cat');if(last&&cs.some(c=>c.id===last))return last;return cs.length?cs[0].id:null}
+  const last=ui.get('cat');if(last&&cs.some(c=>c.id===last))return last;
+  const since=Date.now()-14*864e5,use={};log.live('span').forEach(s=>{if(s.end>since&&s.end>s.start)use[s.cat]=(use[s.cat]||0)+(s.end-Math.max(s.start,since))});
+  const top=cs.filter(c=>use[c.id]>0).sort((a,b)=>use[b.id]-use[a.id])[0];return top?top.id:cs.length?cs[0].id:null}
 function startTimer(agoMin){const c=currentCat();if(!c)return;const r=T.start(log,c,Date.now(),{agoMin});if(!r.ok)showToast(r.error);else{ui.set('cat',c);persist();draw()}}
 function finishTimer(){const r=T.finish(log,Date.now());persist();reportFinish(r);draw()}
 function reportFinish(r){if(!r.ok)return showToast(r.error);if(!r.spans.length)return showToast('Too short to save');const ids=r.spans.map(s=>s.id);showToast('Saved '+dur(r.seconds/3600),()=>{ids.forEach(i=>log.remove(i));persist();draw()})}
@@ -128,7 +130,7 @@ function header(now,today,plan,st,cs){
 }
 function statusBlock(plan,st){
   const f=plan.floor;let big,sub;
-  if(f.frozen){big='Paused';sub='Your streak is held at '+st.current+' while you try the new tracker.'+(f.doneH>0?' · '+dur(f.doneH)+' logged':'')}
+  if(f.frozen){big=f.doneH>0?dur(f.doneH)+' today':'Nothing logged yet';sub='Streak held at '+st.current+' while you try the new tracker.';return h('div',null,h('div',{class:'status'},big),h('div',{class:'sub'},sub))}
   else if(f.paused&&f.doneH<=0){big=plan.mode.n+' day';sub='Nothing needed. Your streak is protected.'}
   else if(f.met){big='Day kept';sub=dur(f.doneH)+' logged'+(f.paused?'':' · minimum '+dur(f.needH))}
   else{big=dur(Math.max(0,f.needH-f.doneH))+' to keep the day';sub=dur(f.doneH)+' of '+dur(f.needH)+' minimum'+(st.atRisk?' · streak '+st.current+' at risk':'')}
@@ -167,7 +169,7 @@ function goalRow(g,today){
   if(g.state==='off')note='Off this week';
   else if(g.state==='done')note='Done for the week';
   else if(g.state==='missed')note='Week over: '+val;
-  else if(time)note=(g.todayLeft>1e-6?'Today: '+dur(g.todayLeft)+' more':'On pace for today')+(g.state==='behind'?' · behind':'');
+  else if(time)note=g.todayLeft>1e-6?'Today: '+dur(g.todayLeft)+' more'+(g.state==='behind'?' · behind':''):g.state==='behind'?(g.doneToday>0?'Done for today · behind for the week':'Behind for the week'):g.doneToday>0?'Done for today':'On pace';
   else note=g.doneToday>0?'Done today':g.mustToday?'Needs a visit today':g.state==='behind'?'Behind':'On pace';
   const kids=[h('div',{class:'h'},h('span',{class:'n'},g.n),h('span',{class:'v'},val)),h('div',{class:'bar'},h('i',{style:'width:'+pct+'%'})),h('div',{class:'sub'},note)];
   if(!time&&g.state!=='off')kids.push(h('button',{class:'link',onclick:()=>toggleVisit(g.id,today)},g.doneToday>0?'Undo today':'I went today'));
@@ -194,15 +196,41 @@ function weekView(now,today){
     (()=>{const n=noticed(log,today,now);return n.length?h('section',null,h('h2',{class:'lab'},'Noticed'),n.map(x=>h('p',{class:'sub',style:'margin:6px 0;color:#111'},x.text))):null})(),
     (()=>{const r=weeklyReview(log,today,now);return r?h('section',null,h('h2',{class:'lab'},'Last week'),h('p',{class:'sub',style:'margin:6px 0;color:#111'},r.line),
       r.goals.map(g=>h('div',{class:'logrow'},h('span',null,g.name),h('span',{class:'t'},num1(g.done)+' / '+num1(g.target)+(g.kind==='time'?'h':' visits')+(g.hit?' ✓':''))))):null})(),
-    h('section',null,h('h2',{class:'lab'},'Kinds of day'),h('div',{class:'sub'},days.map((d,i)=>L[i]+' '+plan.modeWeek[i]).join(' · '))));
+    h('section',null,h('h2',{class:'lab'},'Kinds of day'),h('div',{class:'sub'},(()=>{const ms=getConfig(log).modes,odd=days.map((d,i)=>[d,plan.modeWeek[i]]).filter(x=>x[1]!=='normal');
+      return odd.length?odd.map(([d,m])=>longDate(fk(d)).split(' ')[0]+': '+((ms.find(x=>x.id===m)||{n:m}).n)).join(' · '):'All normal days so far. Change today\'s kind of day at the top of Today.'})())));
+}
+let editId=null;
+const dayName=(k,today)=>k===today?'Today':k===addk(today,-1)?'Yesterday':longDate(fk(k));
+function editRow(s,cs,nameOf){
+  const opts=cs.some(c=>c.id===s.cat)?cs:[...cs,{id:s.cat,n:nameOf(s.cat)}];
+  const sel=h('select',{class:'pill','aria-label':'Category'},opts.map(c=>h('option',{value:c.id,selected:c.id===s.cat},c.n)));
+  const tIn=(ms,l)=>h('input',{type:'time',value:hhmm(ms),'aria-label':l,style:'border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px'});
+  const a=tIn(s.start,'Start time'),b=tIn(s.end,'End time');
+  const save=()=>{
+    const at=(base,v)=>{const m=/^(\d{1,2}):(\d{2})$/.exec(v||'');if(!m)return NaN;const d=new Date(base);d.setHours(+m[1],+m[2],0,0);return d.getTime()};
+    const st=at(s.start,a.value);let en=at(s.start,b.value);if(en<=st)en+=864e5;      /* past midnight */
+    if(!isFinite(st)||!isFinite(en))return showToast('Check the times');
+    if(en-st>16*36e5)return showToast('A block can be at most 16 hours');
+    if(en>Date.now()+60000)return showToast('That ends in the future');
+    const old=Object.assign({},s);log.edit(s.id,{cat:sel.value,start:st,end:en});editId=null;persist();
+    showToast('Saved',()=>{log.edit(s.id,{cat:old.cat,start:old.start,end:old.end});persist();draw()});draw()};
+  return h('div',{class:'logrow edit'},h('div',{class:'row',style:'gap:8px;flex-wrap:wrap'},sel,a,h('span',{class:'t'},'to'),b),
+    h('div',{class:'row',style:'gap:8px'},h('button',{class:'btn',onclick:save},'Save'),h('button',{class:'btn alt',onclick:()=>{editId=null;draw()}},'Cancel'),h('button',{class:'link',onclick:()=>{editId=null;deleteSpan(s)}},'Delete')));
 }
 function logView(now,today){
-  const names=catNames(log),nameOf=id=>names[id]||'Other';
+  const names=catNames(log),nameOf=id=>names[id]||'Other',cs=cats();
   const since=fk(addk(today,-6)).getTime();
-  const spans=log.live('span').filter(s=>s.start>=since&&s.end>s.start&&s.start<=now).sort((a,b)=>b.start-a.start).slice(0,60);
+  const spans=log.live('span').filter(s=>s.start>=since&&s.end>s.start&&s.start<=now).sort((a,b)=>b.start-a.start).slice(0,80);
   const file=h('input',{type:'file',accept:'.ics,text/calendar',style:'display:none',onchange:e=>{importFile(e.target.files[0]);e.target.value=''}});
-  return h('div',null,h('h1',{class:'date'},'Recent'),h('div',{class:'row'},file,h('button',{class:'link',onclick:()=>file.click()},'Find time in a calendar file (.ics)')),
-    spans.length?h('section',null,spans.map(s=>h('div',{class:'logrow'},h('div',null,h('div',null,nameOf(s.cat)+(s.src==='helper'?' · from your Mac':'')),h('div',{class:'t'},key(new Date(s.start))+' · '+hhmm(s.start)+'–'+hhmm(Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/3600000))),h('button',{class:'link',onclick:()=>deleteSpan(s)},'Delete')))):h('div',{class:'empty'},'Nothing logged in the last 7 days.'));
+  const days=[];spans.forEach(s=>{const k=key(new Date(s.start));let d=days[days.length-1];if(!d||d.k!==k)days.push(d={k,list:[],tot:0});d.list.push(s);d.tot+=Math.min(s.end,now)-s.start});
+  return h('div',null,h('h1',{class:'date'},'Recent'),
+    days.length?days.map(d=>h('section',null,h('h2',{class:'lab day'},h('span',null,dayName(d.k,today)),h('span',null,dur(d.tot/36e5))),
+      d.list.map(s=>s.id===editId?editRow(s,cs,nameOf):h('button',{class:'logrow tap','aria-label':'Change '+nameOf(s.cat)+' '+hhmm(s.start),onclick:()=>{editId=s.id;draw()}},
+        h('span',null,h('span',{class:'n'},nameOf(s.cat)),s.src==='helper'?h('span',{class:'t'},' · from your Mac'):null),
+        h('span',{class:'t'},hhmm(s.start)+'–'+hhmm(Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/36e5))))))
+      :h('div',{class:'empty'},'Nothing logged in the last 7 days.'),
+    h('div',{class:'sub',style:'margin-top:16px'},'Tap a row to change it.'),
+    h('div',{class:'row',style:'margin-top:8px'},file,h('button',{class:'link',onclick:()=>file.click()},'Find time in a calendar file (.ics)')));
 }
 function numInput(val,{min=0,max=100,step=.5,label,onchange}){
   const i=h('input',{type:'number',inputmode:'decimal',min:String(min),max:String(max),step:String(step),value:String(val),'aria-label':label,style:'width:84px;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px'});

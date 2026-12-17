@@ -1,0 +1,38 @@
+/* Log tab: grouped by day, tap a row to change category or times (with undo); smart default category; notes never contradict. */
+import test from 'node:test';import assert from 'node:assert/strict';
+import {pw,REPO,serve} from './helpers.mjs';
+const NOW=Date.parse('2026-12-16T15:30:00Z');
+const txt=p=>p.textContent('#app');
+const spans=p=>p.evaluate(()=>window.__dt.log.live('span').map(s=>({cat:s.cat,start:s.start,end:s.end})).sort((a,b)=>a.start-b.start));
+test('log: change a block, undo it, guard bad times, past midnight',async()=>{
+  const srv=await serve(REPO),b=await pw.chromium.launch();
+  try{
+    const ctx=await b.newContext({timezoneId:'UTC',serviceWorkers:'block',viewport:{width:390,height:844}});const p=await ctx.newPage();
+    const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
+    await p.clock.install({time:new Date(NOW)});await p.goto(srv.url+'daily/index.html');await p.waitForSelector('.status');
+    /* smart default: the category used most lately is preselected */
+    await p.fill('input[aria-label="Quick add"]','study 1-3pm');await p.press('input[aria-label="Quick add"]','Enter');
+    await p.fill('input[aria-label="Quick add"]','gym 1h yesterday');await p.press('input[aria-label="Quick add"]','Enter');
+    await p.reload();await p.waitForSelector('.status');
+    assert.equal(await p.textContent('.chip[aria-pressed="true"]'),'Study');
+    await p.click('nav >> text=Log');const t=await txt(p);assert.match(t,/Today/);assert.match(t,/Yesterday/);assert.doesNotMatch(t,/2026-12/);
+    /* change category + times */
+    await p.click('button.logrow.tap:has-text("Study")');
+    await p.selectOption('.logrow.edit select','a:dev');await p.fill('input[aria-label="Start time"]','13:30');await p.fill('input[aria-label="End time"]','15:00');
+    await p.click('.logrow.edit >> button:has-text("Save")');await p.waitForSelector('.toast');
+    let s=await spans(p);const today=s.find(x=>x.start>=Date.parse('2026-12-16T00:00:00Z'));
+    assert.equal(today.cat,'a:dev');assert.equal(today.start,Date.parse('2026-12-16T13:30:00Z'));assert.equal(today.end,Date.parse('2026-12-16T15:00:00Z'));
+    await p.click('.toast button');s=await spans(p);const back=s.find(x=>x.start>=Date.parse('2026-12-16T00:00:00Z'));
+    assert.equal(back.cat,'a:study');assert.equal(back.start,Date.parse('2026-12-16T13:00:00Z'));
+    /* an end in the future is refused */
+    await p.click('button.logrow.tap:has-text("Study")');await p.fill('input[aria-label="End time"]','17:00');await p.click('.logrow.edit >> button:has-text("Save")');
+    assert.match(await p.textContent('.toast'),/future/);await p.click('.logrow.edit >> button:has-text("Cancel")');
+    /* yesterday's block can run past midnight */
+    await p.click('button.logrow.tap:has-text("Gym")');const st=await p.inputValue('input[aria-label="Start time"]');
+    await p.fill('input[aria-label="Start time"]','23:00');await p.fill('input[aria-label="End time"]','00:30');await p.click('.logrow.edit >> button:has-text("Save")');
+    s=await spans(p);const g=s.find(x=>x.cat==='a:gym');assert.equal(g.end-g.start,90*60000,st);
+    /* goal notes: never "on pace" and "behind" at once */
+    await p.click('nav >> text=Today');assert.doesNotMatch(await txt(p),/On pace for today · behind/);
+    assert.deepEqual(errs,[]);await ctx.close();
+  }finally{await b.close();srv.close&&srv.close()}
+});
