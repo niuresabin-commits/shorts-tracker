@@ -31,18 +31,26 @@ export function firstRun(ls,now=Date.now()){
 
 /* While you are trying the new tracker the streak stays paused, including today. The pause follows the calendar until you press
    "Start counting" in Settings (which ends it at yesterday, so today counts). Only imported histories are paused this way; a fresh install never is. */
-export const isPaused=meta=>!!(meta&&meta.source==='legacy'&&!meta.resumed);
+/* With sync, the pause travels as events: the freeze says "hold" while paused, and a separate RESUMED record ends it on every device
+   (a separate record, so a device that has not heard yet cannot undo it by stretching the freeze). */
+export const RESUMED_ID='pause:resumed';
+export const isPaused=(meta,log)=>{
+  if(meta&&meta.resumed)return false;if(log&&log.get(RESUMED_ID))return false;
+  if(meta&&meta.source==='legacy')return true;
+  const f=log&&log.get('L:freeze');return !!(f&&f.hold);
+};
 export function holdPause(log,meta,now=Date.now()){
-  if(!isPaused(meta)||!meta.summary)return false;
-  const today=key(new Date(now)),cur=log.get('L:freeze'),from=addk(meta.summary.lastDay,1);
-  if(from>today)return false;
-  if(!cur){log.add(ev('freeze',{id:'L:freeze',from,to:today,reason:'Paused while the new tracker is being tried.'},now));return true}
-  if(cur.to<today){log.edit('L:freeze',{to:today},now);return true}
+  if(!isPaused(meta,log))return false;
+  const today=key(new Date(now)),cur=log.get('L:freeze'),from=meta&&meta.summary?addk(meta.summary.lastDay,1):cur&&cur.from;
+  if(!from||from>today)return false;
+  if(!cur){log.add(ev('freeze',{id:'L:freeze',from,to:today,hold:true,reason:'Paused while the new tracker is being tried.'},now));return true}
+  if(cur.to<today||!cur.hold){log.edit('L:freeze',{to:cur.to<today?today:cur.to,hold:true},now);return true}
   return false;
 }
 export function resumeStreak(ls,log,meta,now=Date.now()){
-  const m=Object.assign({},meta,{resumed:now}),yesterday=addk(key(new Date(now)),-1);
+  const today=key(new Date(now)),m=Object.assign({},meta,{resumed:now}),yesterday=addk(today,-1);
   try{ls.setItem(K.meta,JSON.stringify(m))}catch(e){return null}
-  const cur=log.get('L:freeze');if(cur&&cur.to>yesterday)log.edit('L:freeze',{to:yesterday},now);
+  log.put(ev('config',{id:RESUMED_ID,day:today},now));
+  const cur=log.get('L:freeze');if(cur&&(cur.to>yesterday||cur.hold))log.edit('L:freeze',{to:cur.to>yesterday?yesterday:cur.to,hold:false},now);
   return m;
 }
