@@ -52,15 +52,22 @@ export function suggest(log,{id,src,start,end,area,cat,note},now=Date.now()){
   if(overlapFraction(log,start,end)>=.5)return false;              /* you already logged this time */
   log.add(ev('suggestion',{id,src,cat:c,start,end,note:String(note||'').slice(0,60)},now));return true;
 }
-/* calendar events become suggestions only when their title clearly names a goal area */
-export function importICS(log,text,now=Date.now()){
+/* calendar events become suggestions only when their title clearly names a goal area.
+   A file made by the Mac helper (it says so in its header) may be added automatically when {auto:true}: only finished blocks of the last 7 days
+   that overlap NOTHING already logged. Anything else stays a suggestion you decide on. Other calendar files are never added automatically. */
+export const isHelperFile=text=>typeof text==='string'&&/^PRODID:-\/\/daily-tracker-helper\/\//im.test(text.slice(0,400));
+export function importICS(log,text,now=Date.now(),{auto=false}={}){
   const p=parseICS(text);if(p.error)return{ok:false,error:p.error};
-  let made=0,ignored=0;
+  const helper=isHelperFile(text);
+  let made=0,ignored=0;const added=[];
   p.events.forEach(e=>{
     const area=guessArea(e.title,'');if(area==='other'){ignored++;return}
-    if(suggest(log,{id:'S:ics:'+hash((e.uid||'')+'|'+e.start+'|'+e.end),src:'calendar',start:e.start,end:e.end,area,note:e.title},now))made++;else ignored++;
+    const id='S:ics:'+hash((e.uid||'')+'|'+e.start+'|'+e.end);
+    if(!suggest(log,{id,src:helper?'helper':'calendar',start:e.start,end:e.end,area,note:e.title},now)){ignored++;return}
+    made++;
+    if(auto&&helper&&e.end>=now-7*864e5&&overlapFraction(log,e.start,e.end)===0){const r=accept(log,id,{},now);if(r.ok)added.push(r.span)}
   });
-  return{ok:true,made,ignored,skipped:p.skipped,total:p.events.length};
+  return{ok:true,made,added,helper,ignored,skipped:p.skipped,total:p.events.length};
 }
 
 /* ---------- phone signals: ?s=arrive.gym / ?s=leave.gym (a Shortcut opens the link) ---------- */
@@ -91,6 +98,6 @@ export function accept(log,id,{start,end,cat}={},now=Date.now()){
   const st=start==null?s.start:start,en=end==null?s.end:end,c=cat||s.cat;
   if(!(en>st)||en>now+60000||en-st>MAXLEN)return{ok:false,error:'Check the times.'};
   if(overlapFraction(log,st,en)>=.5){log.remove(id,now);return{ok:false,error:'You already logged this time.'}}
-  const span=ev('span',{cat:c,start:st,end:en,src:'suggested'},now);log.add(span);log.remove(id,now);return{ok:true,span};
+  const span=ev('span',{cat:c,start:st,end:en,src:s.src==='helper'?'helper':'suggested'},now);log.add(span);log.remove(id,now);return{ok:true,span};
 }
 export const dismiss=(log,id,now=Date.now())=>log.remove(id,now)?{ok:true}:{ok:false};

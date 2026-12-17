@@ -2,7 +2,7 @@
    Network first (updates arrive as soon as you are online), cache as the fallback. Only same-origin GETs are ever handled. */
 const V='daily-tracker-v1';
 const SHELL=['./','index.html','style.css','main.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png',
- 'core/areas.js','core/backup.js','core/cats.js','core/config.js','core/crypto.js','core/derive.js','core/events.js','core/format.js','core/ingest.js','core/insights.js','core/legacy-engine.js','core/legacy-import.js','core/plan.js','core/quickadd.js','core/store.js','core/sync.js','core/streak.js','core/timer.js'];
+ 'core/areas.js','core/backup.js','core/cats.js','core/config.js','core/crypto.js','core/derive.js','core/events.js','core/format.js','core/ingest.js','core/insights.js','core/legacy-engine.js','core/legacy-import.js','core/link.js','core/plan.js','core/quickadd.js','core/store.js','core/sync.js','core/streak.js','core/timer.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('daily-tracker-')&&k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
