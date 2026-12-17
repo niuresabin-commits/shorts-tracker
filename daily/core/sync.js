@@ -39,18 +39,39 @@ export async function syncOnce(log,tr,key,{maxTries=4}={}){
   return{pulled,pushed};
 }
 /* ---------- the real server (Supabase REST), only used after you turn sync on ---------- */
+/* The owner's own Supabase project (the same one the old tracker used). The key below is the project's PUBLIC key, made to be
+   shipped in apps; access to rows is enforced by row level security (each signed-in owner sees only their own rows). */
+export const SERVER={url:'https://jokqpfnopuqnudgvnybh.supabase.co',apikey:'sb_publishable_7HOKz9LkGVAWKBVHyAE61g_0dofKdQE'};
+const NO_TABLE='The sync table is not set up yet. Run the setup step in Supabase first (SQL Editor, the file daily-tracker-sync-setup.sql).';
+async function fail(r){let t='';try{t=await r.text()}catch(e){}
+  if(/dt_sync|PGRST205|42P01/.test(t))throw new Error(NO_TABLE);
+  throw new Error(r.status===401?'Server said 401 (signed out, sign in again).':'Server said '+r.status)}
 export function restTransport({url,apikey,token,table='dt_sync',fetchFn=globalThis.fetch.bind(globalThis)}){
   const base=url.replace(/\/+$/,'')+'/rest/v1/'+table,H={apikey,Authorization:'Bearer '+token,'Content-Type':'application/json'};
   const enc=encodeURIComponent;
   return{
-    async get(id){const r=await fetchFn(base+'?select=u,blob&id=eq.'+enc(id),{headers:H});if(!r.ok)throw new Error('Server said '+r.status);const a=await r.json();return a.length?{u:a[0].u,blob:a[0].blob}:null},
+    async get(id){const r=await fetchFn(base+'?select=u,blob&id=eq.'+enc(id),{headers:H});if(!r.ok)await fail(r);const a=await r.json();return a.length?{u:a[0].u,blob:a[0].blob}:null},
     async put(id,blob,expectedU){
-      if(expectedU==null){const r=await fetchFn(base,{method:'POST',headers:Object.assign({Prefer:'resolution=ignore-duplicates,return=representation'},H),body:JSON.stringify({id,blob,u:1})});if(!r.ok)throw new Error('Server said '+r.status);const a=await r.json();return a.length>0}
+      if(expectedU==null){const r=await fetchFn(base,{method:'POST',headers:Object.assign({Prefer:'resolution=ignore-duplicates,return=representation'},H),body:JSON.stringify({id,blob,u:1})});if(!r.ok)await fail(r);const a=await r.json();return a.length>0}
       const r=await fetchFn(base+'?id=eq.'+enc(id)+'&u=eq.'+expectedU,{method:'PATCH',headers:Object.assign({Prefer:'return=representation'},H),body:JSON.stringify({blob,u:expectedU+1})});
-      if(!r.ok)throw new Error('Server said '+r.status);const a=await r.json();return a.length>0}
+      if(!r.ok)await fail(r);const a=await r.json();return a.length>0}
   };
 }
+const session=j=>({access:j.access_token,refresh:j.refresh_token||null,exp:Date.now()+(+j.expires_in||3600)*1000});
+const authPost=(url,apikey,path,body,fetchFn)=>fetchFn(url.replace(/\/+$/,'')+'/auth/v1/'+path,{method:'POST',headers:{apikey,'Content-Type':'application/json'},body:JSON.stringify(body)});
+/* sign in with email + password; returns a session {access, refresh, exp}. The password is not kept anywhere. */
 export async function signIn({url,apikey,email,password,fetchFn=globalThis.fetch.bind(globalThis)}){
-  const r=await fetchFn(url.replace(/\/+$/,'')+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
-  if(!r.ok)throw new Error(r.status===400?'Email or password not accepted.':'Server said '+r.status);const j=await r.json();if(!j.access_token)throw new Error('No session returned.');return j.access_token;
+  const r=await authPost(url,apikey,'token?grant_type=password',{email,password},fetchFn);
+  if(!r.ok)throw new Error(r.status===400?'Email or password not accepted.':'Server said '+r.status);const j=await r.json();if(!j.access_token)throw new Error('No session returned.');return session(j);
+}
+/* new account; returns {session} or {session:null} when the email must be confirmed first */
+export async function signUp({url,apikey,email,password,fetchFn=globalThis.fetch.bind(globalThis)}){
+  const r=await authPost(url,apikey,'signup',{email,password},fetchFn);
+  if(!r.ok){let t='';try{t=await r.text()}catch(e){}throw new Error(/registered|exists/i.test(t)?'That email already has an account: sign in instead.':/password/i.test(t)?'Choose a longer password.':'Server said '+r.status)}
+  const j=await r.json();return{session:j.access_token?session(j):null};
+}
+export async function refresh({url,apikey,refresh:rt,fetchFn=globalThis.fetch.bind(globalThis)}){
+  if(!rt)throw new Error('Signed out. Turn sync off and on again.');
+  const r=await authPost(url,apikey,'token?grant_type=refresh_token',{refresh_token:rt},fetchFn);
+  if(!r.ok)throw new Error(r.status===400||r.status===401?'Signed out. Turn sync off and on again.':'Server said '+r.status);const j=await r.json();if(!j.access_token)throw new Error('No session returned.');return session(j);
 }

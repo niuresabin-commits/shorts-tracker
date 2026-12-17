@@ -122,3 +122,12 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - No more pop-up boxes: "Started earlier" / "I stopped earlier" now show one-tap choices (5 min ... 2h, only times that fit) plus a minutes box; a suggestion's "Change" opens the same inline editor as the Log (category + times).
 - **BUG FOUND AND FIXED (important):** after a timer was finished or discarded, starting another one silently did nothing (the new timer reused a fixed id and lost to that id's earlier delete). Same class: "I went today" -> "Undo today" -> "I went today" did not stick. Added `Log.put()` (a new local record under a fixed id always beats an earlier delete, also after merging with another device) and used it for timer, gym visits, settings, kinds of day, categories. Regression tests in timer.test.mjs and log.test.mjs.
 - Tests: 116 passing in 4 time zones.
+
+## SYNC SWITCHED ON in the app (17 Dec, night) — owner said "Set up sync"
+- Settings -> "Sync between your devices": sign in with the old tracker's Supabase email + password (password never stored; only a session token), choose a passphrase (typed twice). Everything is scrambled on the device (AES-256-GCM, key from PBKDF2 600k) before it leaves; the key is kept as a non-readable browser key (IndexedDB, `core/vault.js`). Wrong passphrase refused; "create an account" path too.
+- Syncs on open, when you come back to the app, 15 s after a change, when you leave the app with unsynced changes, every 5 min, and "Sync now". Turning off on a device deletes nothing.
+- The sync code is loaded ONLY after sync is turned on (lazy import); with sync off the app makes zero requests (tested).
+- The streak pause now travels between devices (freeze "hold" + a separate "resumed" record that a lagging device cannot undo), so the phone shows "(paused)" too.
+- Page-level lock: Content Security Policy — scripts only from this site, network only to this site + the owner's Supabase project, no frames/objects/forms.
+- Owner's step: run `supabase-daily.sql` once in Supabase SQL Editor (copy placed in ~/Downloads/daily-tracker-sync-setup.sql, byte-identical). Without it the app says exactly that.
+- New tests: syncui.test.mjs (two browsers vs an intercepted stand-in for Supabase: off = no requests, encrypted rows only, data both ways, deletes travel, wrong passphrase, missing table, turn off keeps data, no password stored). Fixed a flawed check of mine (searching random base64 for words can match by chance; now checks decoded bytes). 119 passing in 4 time zones.

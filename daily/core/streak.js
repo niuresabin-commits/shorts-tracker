@@ -4,7 +4,8 @@
 import {secondsByDayArea,addk,fk,key,validKey} from './derive.js';
 import {getConfig,dayMode} from './config.js';
 const H=3600;
-export const frozen=(log,day)=>log.live('freeze').some(f=>validKey(f.from)&&validKey(f.to)&&f.from<=day&&day<=f.to);
+export const frozen=(log,day)=>{const r=log.get('pause:resumed');if(r&&validKey(r.day)&&day>=r.day)return false;   /* counting restarted on that day, on every device */
+  return log.live('freeze').some(f=>validKey(f.from)&&validKey(f.to)&&f.from<=day&&day<=f.to)};
 export function dayState(log,day,today,cfg,sba,now){
   if(day>today)return'future';
   const mode=dayMode(log,day,cfg);

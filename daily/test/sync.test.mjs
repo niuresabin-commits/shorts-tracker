@@ -93,7 +93,7 @@ test('real transport: sign in, sync two devices through a REST stand-in, nothing
   const srv=await mockRest();
   try{
     await assert.rejects(signIn({url:srv.url,apikey:'k',email:'a@b.c',password:'nope'}),/not accepted/);
-    const token=await signIn({url:srv.url,apikey:'k',email:'a@b.c',password:'pw'});assert.equal(token,'TOK');
+    const token=(await signIn({url:srv.url,apikey:'k',email:'a@b.c',password:'pw'})).access;assert.equal(token,'TOK');
     const tr=restTransport({url:srv.url,apikey:'k',token}),A=dev(),B=dev();A.add(ev('span',{id:'s1',cat:'a:gym',start:1,end:2}));
     const a=await connect(tr,'phrase number one',{iter:IT});await syncOnce(A,tr,a.key);const b=await connect(tr,'phrase number one',{iter:IT});await syncOnce(B,tr,b.key);
     assert.ok(B.get('s1'));assert.ok(![...srv.rows.values()].some(r=>r.blob.includes('gym')));

@@ -13,6 +13,7 @@ import {clock,dur,num1,longDate,hhmm} from './core/format.js';
 import {noticed,weeklyReview} from './core/insights.js';
 import {pending,accept,dismiss,importICS,isHelperFile,parseSignal,recordSignal,pairSignals} from './core/ingest.js';
 import {linkSupported,chooseLink,saveLink,readLink,forgetLink} from './core/link.js';
+import {vaultGet,vaultSet,vaultDel} from './core/vault.js';
 
 const root=document.getElementById('app');
 /* if this browser blocks storage (private mode), work in memory for this visit and say so */
@@ -31,7 +32,7 @@ function h(tag,attrs,...kids){
   return e;
 }
 
-function persist(){clearTimeout(saveTimer);saveTimer=setTimeout(flush,250)}
+function persist(){clearTimeout(saveTimer);saveTimer=setTimeout(flush,250);syncSoon()}
 function flush(){clearTimeout(saveTimer);
   /* merge what other tabs saved before writing, so two open tabs never overwrite each other */
   try{log.merge(loadLog(ls))}catch(e){}
@@ -118,6 +119,72 @@ function toggleVisit(goalId,day){
   else{log.put(ev('done',{id,goal:goalId,day}));persist();showToast('Marked')}
   draw()}
 function deleteSpan(e){log.remove(e.id);persist();showToast('Deleted',()=>{log.restore(e);persist();draw()});draw()}
+
+/* ---------- sync between your devices (off until you turn it on; the network code is loaded only then) ---------- */
+let syncMod=null,syncBusy=false,syncMsg='',syncTimer=null,syncDirty=false;const sf={email:'',pw:'',p1:'',p2:''};
+const syncCfg=()=>{try{const v=JSON.parse(ls.getItem('dt1-sync'));return v&&typeof v==='object'?v:null}catch(e){return null}};
+const setSyncCfg=v=>{try{v?ls.setItem('dt1-sync',JSON.stringify(v)):ls.removeItem('dt1-sync')}catch(e){}};
+const loadSync=async()=>syncMod||(syncMod=await import('./core/sync.js'));
+const calmDraw=()=>{const a=document.activeElement;if(!(a&&a.matches('input,select')))draw()};
+function syncSoon(){const c=syncCfg();if(!c||!c.on)return;syncDirty=true;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow(false),15000)}
+async function syncToken(m,c){
+  if(c.exp&&c.exp-60000>Date.now())return c.access;
+  const s=await m.refresh(Object.assign({},m.SERVER,{refresh:c.refresh}));setSyncCfg(Object.assign(syncCfg()||c,s));return s.access;
+}
+async function syncNow(manual){
+  const c=syncCfg();if(!c||!c.on||syncBusy)return;syncBusy=true;clearTimeout(syncTimer);
+  try{
+    const m=await loadSync(),key=await vaultGet('sync-key');
+    if(!key)throw new Error('This device needs the passphrase again: turn sync off and on.');
+    const tr=m.restTransport(Object.assign({},m.SERVER,{token:await syncToken(m,c)}));
+    syncDirty=false;const r=await m.syncOnce(log,tr,key);
+    if(holdPause(log,meta,Date.now()))r.pulled++;
+    flush();setSyncCfg(Object.assign(syncCfg()||c,{last:Date.now(),err:''}));
+    if(manual)showToast(r.pulled?'Synced · '+r.pulled+' new from your other devices':'Synced · up to date');
+    if(r.pulled&&!manual)calmDraw();
+  }catch(e){const msg=String(e&&e.message||e);const n=syncCfg();if(n)setSyncCfg(Object.assign(n,{err:msg}));if(manual)showToast(msg)}
+  finally{syncBusy=false;if(tab==='settings')calmDraw()}
+}
+async function turnOnSync(create){
+  const email=sf.email.trim();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){syncMsg='Type your email.';return draw()}
+  if(!sf.pw){syncMsg='Type your password.';return draw()}
+  if(sf.p1.length<8){syncMsg='The passphrase needs at least 8 characters.';return draw()}
+  if(sf.p1!==sf.p2){syncMsg='The two passphrases are not the same.';return draw()}
+  if(syncBusy)return;syncBusy=true;syncMsg='Connecting… this takes a few seconds.';draw();
+  let ok=false;
+  try{
+    const m=await loadSync();let s;
+    if(create){const r=await m.signUp(Object.assign({},m.SERVER,{email,password:sf.pw}));
+      if(!r.session){syncMsg='Account made. Open the email from Supabase to confirm it, then come back and press "Turn on sync".';return}s=r.session}
+    else s=await m.signIn(Object.assign({},m.SERVER,{email,password:sf.pw}));
+    const {key}=await m.connect(m.restTransport(Object.assign({},m.SERVER,{token:s.access})),sf.p1);
+    if(!await vaultSet('sync-key',key))throw new Error('This browser could not keep the key (private window?).');
+    setSyncCfg(Object.assign({on:true,email,last:0,err:''},s));sf.pw=sf.p1=sf.p2='';syncMsg='';ok=true;
+  }catch(e){syncMsg=String(e&&e.message||e)}
+  finally{syncBusy=false;draw()}
+  if(ok)await syncNow(true);
+}
+async function turnOffSync(){
+  if(!confirm('Turn sync off on this device? Nothing is deleted: this device keeps all its data, and so do your other devices.'))return;
+  clearTimeout(syncTimer);await vaultDel('sync-key');setSyncCfg(null);showToast('Sync is off on this device');draw();
+}
+function syncSection(){
+  const c=syncCfg(),lab=h('h2',{class:'lab'},'Sync between your devices');
+  if(c&&c.on){
+    const when=c.last?'Last synced '+(key(new Date(c.last))===key(new Date())?hhmm(c.last):longDate(new Date(c.last))+' '+hhmm(c.last))+'.':'Not synced yet.';
+    return h('section',null,lab,h('div',{class:'sub'},'On for '+c.email+'. '+when+' Your data is scrambled on this device before it leaves; the server only sees noise.'),
+      c.err?h('div',{class:'err',role:'status'},c.err):null,
+      h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn alt',disabled:syncBusy,onclick:()=>syncNow(true)},syncBusy?'Syncing…':'Sync now'),h('button',{class:'link',onclick:turnOffSync},'Turn off on this device')));
+  }
+  const field=(k,type,label,ac)=>{const i=h('input',{type,value:sf[k],'aria-label':label,placeholder:label,autocomplete:ac,autocapitalize:'off',spellcheck:'false',style:'width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;margin-top:8px'});i.addEventListener('input',()=>{sf[k]=i.value});return i};
+  return h('section',null,lab,
+    h('div',{class:'sub'},'Keeps your phone and Mac in step. Sign in with the same email and password as your old tracker. Then choose a passphrase: everything is scrambled with it on this device before it leaves, and it never leaves. Use the same passphrase on every device and keep it somewhere safe: without it the synced copy cannot be read (your data on each device stays).'),
+    field('email','email','Email','username'),field('pw','password','Password','current-password'),
+    field('p1','password','Sync passphrase (at least 8 characters)','new-password'),field('p2','password','Passphrase again','new-password'),
+    syncMsg?h('div',{class:syncBusy?'sub':'err',role:'status',style:'margin-top:8px'},syncMsg):null,
+    h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn',disabled:syncBusy,onclick:()=>turnOnSync(false)},'Turn on sync'),h('button',{class:'link',disabled:syncBusy,onclick:()=>turnOnSync(true)},'New here? Create an account')));
+}
 
 /* ---------- views ---------- */
 function header(now,today,plan,st,cs){
@@ -284,15 +351,16 @@ function settingsView(){
       const ar=h('select',{class:'pill','aria-label':'Area of '+c.n,onchange:e=>saveCat(c.id,{area:e.target.value})},AREAS.map(a=>h('option',{value:a.id,selected:a.id===c.area},a.n)));
       return h('div',{class:'logrow',style:'gap:8px'},nm,ar,cs.length>1?h('button',{class:'link',onclick:()=>{const r=setCats(log,cs.filter(x=>x.id!==c.id));if(!r.ok)return showToast(r.error);persist();showToast('Hidden. Your past time keeps its meaning.',()=>{setCats(log,cs);persist();draw()});draw()}},'Hide'):null)}),
       h('div',{class:'add'},newName,newArea,h('button',{class:'btn alt',onclick:addCat},'Add'))),
+    syncSection(),
     macSection(),
-    h('section',null,h('h2',{class:'lab'},'Streak'),isPaused(meta)?h('div',null,h('div',{class:'sub'},'Paused at '+streak(log,key(new Date()),Date.now()).current+' days while you try the new tracker. It neither counts nor breaks. When you are ready, start counting from today.'),
+    h('section',null,h('h2',{class:'lab'},'Streak'),isPaused(meta,log)?h('div',null,h('div',{class:'sub'},'Paused at '+streak(log,key(new Date()),Date.now()).current+' days while you try the new tracker. It neither counts nor breaks. When you are ready, start counting from today.'),
       h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn alt',onclick:()=>{if(!confirm('Start counting your streak from today? Days from today on count again, and a missed day will reset it.'))return;const m=resumeStreak(ls,log,meta);if(m){persist();meta=m;showToast('Streak counting from today')}else showToast('Could not save that');draw()}},'Start counting from today'))):h('div',{class:'sub'},'Counting normally. A missed day resets it; rest and sick days never do.')),
     h('section',null,h('h2',{class:'lab'},'Your data'),h('div',{class:'sub'},'Everything stays on this device. A backup is one file you keep; restoring it only adds, it never erases newer work.'),
       h('div',{class:'row',style:'margin-top:10px'},fileIn,h('button',{class:'btn alt',onclick:download},'Download backup'),h('button',{class:'btn alt',onclick:()=>fileIn.click()},'Restore backup'))));
 }
 function draw(){
   const now=Date.now(),today=key(new Date(now));
-  if(meta&&holdPause(log,meta,now))persist();
+  if(holdPause(log,meta,now))persist();
   const body=tab==='week'?weekView(now,today):tab==='log'?logView(now,today):tab==='settings'?settingsView():todayView(now,today);
   const tabs=h('nav',{class:'tabs','aria-label':'Sections'},['today','week','log','settings'].map(t=>h('button',{'aria-current':t===tab?'page':null,onclick:()=>{tab=t;draw();window.scrollTo(0,0)}},t[0].toUpperCase()+t.slice(1))));
   const ae=document.activeElement,keepVal=ae&&ae.tagName==='INPUT'?ae.value:null,hadFocus=ae&&ae.tagName==='INPUT';
@@ -307,15 +375,17 @@ try{
   if(ensureCats(log))persist();
   const sig=parseSignal(location.search);if(sig){recordSignal(log,sig);try{history.replaceState(null,'',location.pathname)}catch(e){}persist()}
   if(pairSignals(log))persist();
-  window.__dt={get log(){return log},draw,flush,startTimer,quickAdd,checkLink};
+  window.__dt={get log(){return log},draw,flush,startTimer,quickAdd,checkLink,syncNow};
   checkLink();
+  syncNow(false);
   draw();
   setInterval(tick,1000);
   setInterval(()=>{if(document.visibilityState==='visible'&&!document.activeElement.matches('input'))draw()},30000);
   setInterval(()=>{if(document.visibilityState==='visible')checkLink()},120000);
+  setInterval(()=>{if(document.visibilityState==='visible')syncNow(false)},300000);
   /* another tab saved something: merge it in, never replace */
   window.addEventListener('storage',e=>{if(e.key===K.events){log.merge(loadLog(ls));draw()}});
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush();else{log.merge(loadLog(ls));draw();checkLink()}});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){flush();if(syncDirty)syncNow(false)}else{log.merge(loadLog(ls));draw();checkLink();syncNow(false)}});
   window.addEventListener('pagehide',flush);
   if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(()=>{});
 }catch(e){root.textContent='Something went wrong while opening your data. Nothing was changed.';console.error(e)}
