@@ -59,7 +59,7 @@ function doAccept(sg,adjust){
 function doDismiss(sg){dismiss(log,sg.id);persist();showToast('Dismissed',()=>{log.restore(sg);persist();draw()});draw()}
 function suggestBlock(now){
   const list=pending(log,now);if(!list.length)return null;const cs=cats(),nameOf=id=>(cs.find(c=>c.id===id)||{n:'Other'}).n;
-  return h('section',null,h('div',{class:'lab'},'Found for you'),list.slice(0,3).map(sg=>h('div',{class:'goal'},
+  return h('section',null,h('h2',{class:'lab'},'Found for you'),list.slice(0,3).map(sg=>h('div',{class:'goal'},
     h('div',{class:'h'},h('span',{class:'n'},nameOf(sg.cat)),h('span',{class:'v'},hhmm(sg.start)+'–'+hhmm(sg.end)+' · '+dur((sg.end-sg.start)/3600000))),
     h('div',{class:'sub'},(sg.src==='phone'?'From your phone':'From your calendar')+(sg.note?' · '+sg.note:'')),
     h('div',{class:'row'},h('button',{class:'btn',onclick:()=>doAccept(sg,false)},'Add'),h('button',{class:'btn alt',onclick:()=>doAccept(sg,true)},'Change'),h('button',{class:'link',onclick:()=>doDismiss(sg)},'Dismiss')))),
@@ -83,7 +83,7 @@ function header(now,today,plan,st,cs){
   const bits=[];
   bits.push('Streak '+st.current+(st.current===1?' day':' days')+(plan.floor.frozen?' (paused)':''));
   if(cs!=null)bits.push('Consistency '+cs);
-  return h('div',null,h('div',{class:'top'},h('div',{class:'date'},longDate(new Date(now))),sel),h('div',{class:'meta'},bits.join(' · ')));
+  return h('div',null,h('div',{class:'top'},h('h1',{class:'date'},longDate(new Date(now))),sel),h('div',{class:'meta'},bits.join(' · ')));
 }
 function statusBlock(plan,st){
   const f=plan.floor;let big,sub;
@@ -100,14 +100,14 @@ function timerBlock(now){
   if(t){
     const cat=cs.find(c=>c.id===t.cat),run=T.running(log);
     const long=run&&T.elapsedSec(t,now)>2*3600;
-    box.append(h('div',{class:'lab'},(cat?cat.n:'Timer')+(run?'':' · paused')),long?h('div',{class:'sub',style:'margin-bottom:6px'},'Running a long time. Forgot to stop? Use “I stopped earlier”.'):'',h('div',{class:'clock',id:'clock','data-live':run?'1':''},clock(T.elapsedSec(t,now))),
+    box.append(h('h2',{class:'lab'},(cat?cat.n:'Timer')+(run?'':' · paused')),long?h('div',{class:'sub',style:'margin-bottom:6px'},'Running a long time. Forgot to stop? Use “I stopped earlier”.'):'',h('div',{class:'clock',id:'clock','data-live':run?'1':''},clock(T.elapsedSec(t,now))),
       h('div',{class:'row',style:'margin-top:12px'},
         run?h('button',{class:'btn alt',onclick:()=>change(()=>T.pause(log))},'Pause'):h('button',{class:'btn alt',onclick:()=>change(()=>T.resume(log))},'Resume'),
         h('button',{class:'btn',onclick:finishTimer},'Finish'),
         h('button',{class:'link',onclick:()=>{const v=prompt('Stop time? Type minutes ago, e.g. 20');if(v==null)return;const m=parseFloat(v);if(!(m>=0)||m>720)return showToast('Enter minutes between 0 and 720');const r=T.finish(log,Date.now(),{endMs:Date.now()-m*60000});persist();reportFinish(r);draw()}},'I stopped earlier'),
         h('button',{class:'link',onclick:()=>{const old=T.current(log);if(!old)return;T.discard(log);persist();showToast('Timer discarded',()=>{log.restore(old);persist();draw()});draw()}},'Discard')));
   }else{
-    box.append(h('div',{class:'lab'},'Timer'),
+    box.append(h('h2',{class:'lab'},'Timer'),
       h('div',{class:'chips',role:'group','aria-label':'Category'},cs.map(c=>h('button',{class:'chip','aria-pressed':String(c.id===sel),onclick:()=>{selCat=c.id;ui.set('cat',c.id);draw()}},c.n))),
       h('div',{class:'row'},h('button',{class:'btn',disabled:!sel,onclick:()=>startTimer(0)},'Start'),
         h('button',{class:'link',onclick:()=>{const v=prompt('Started how many minutes ago?');if(v==null)return;const m=parseFloat(v);if(!(m>=0)||m>720)return showToast('Enter minutes between 0 and 720');startTimer(m)}},'Started earlier')));
@@ -139,28 +139,28 @@ function todayView(now,today){
     next&&!plan.floor.paused?h('div',{class:'sub'},'Next: '+next.n+(next.kind==='time'?' · '+dur(next.todayLeft):'')):null,
     suggestBlock(now),
     h('section',null,timerBlock(now)),
-    h('section',null,h('div',{class:'lab'},'This week'),plan.goals.map(g=>goalRow(g,today))));
+    h('section',null,h('h2',{class:'lab'},'This week'),plan.goals.map(g=>goalRow(g,today))));
 }
 function weekView(now,today){
   const plan=planFor(log,today,now),days=plan.week,L=['M','T','W','T','F','S','S'];
-  return h('div',null,h('div',{class:'date'},'This week'),
+  return h('div',null,h('h1',{class:'date'},'This week'),
     plan.goals.map(g=>{
       const max=Math.max(...g.perDay,g.kind==='time'?g.target/5:1,1e-9);
       return h('section',{style:'margin-top:20px'},h('div',{class:'goal',style:'border:0;padding:0'},h('div',{class:'h'},h('span',{class:'n'},g.n),h('span',{class:'v'},num1(g.done)+' / '+num1(g.target)+(g.kind==='time'?'h':''))),
         h('div',{class:'wk'},g.perDay.map(v=>h('div',{style:'height:'+Math.max(6,Math.min(100,v/max*100))+'%'},h('i',{style:'height:'+(v>0?100:0)+'%'})))),
         h('div',{class:'wkl'},days.map((d,i)=>h('span',{class:d===today?'today':''},L[i])))));
     }),
-    (()=>{const n=noticed(log,today,now);return n.length?h('section',null,h('div',{class:'lab'},'Noticed'),n.map(x=>h('p',{class:'sub',style:'margin:6px 0;color:#111'},x.text))):null})(),
-    (()=>{const r=weeklyReview(log,today,now);return r?h('section',null,h('div',{class:'lab'},'Last week'),h('p',{class:'sub',style:'margin:6px 0;color:#111'},r.line),
+    (()=>{const n=noticed(log,today,now);return n.length?h('section',null,h('h2',{class:'lab'},'Noticed'),n.map(x=>h('p',{class:'sub',style:'margin:6px 0;color:#111'},x.text))):null})(),
+    (()=>{const r=weeklyReview(log,today,now);return r?h('section',null,h('h2',{class:'lab'},'Last week'),h('p',{class:'sub',style:'margin:6px 0;color:#111'},r.line),
       r.goals.map(g=>h('div',{class:'logrow'},h('span',null,g.name),h('span',{class:'t'},num1(g.done)+' / '+num1(g.target)+(g.kind==='time'?'h':' visits')+(g.hit?' ✓':''))))):null})(),
-    h('section',null,h('div',{class:'lab'},'Kinds of day'),h('div',{class:'sub'},days.map((d,i)=>L[i]+' '+plan.modeWeek[i]).join(' · '))));
+    h('section',null,h('h2',{class:'lab'},'Kinds of day'),h('div',{class:'sub'},days.map((d,i)=>L[i]+' '+plan.modeWeek[i]).join(' · '))));
 }
 function logView(now,today){
   const names=catNames(log),nameOf=id=>names[id]||'Other';
   const since=fk(addk(today,-6)).getTime();
   const spans=log.live('span').filter(s=>s.start>=since&&s.end>s.start&&s.start<=now).sort((a,b)=>b.start-a.start).slice(0,60);
   const file=h('input',{type:'file',accept:'.ics,text/calendar',style:'display:none',onchange:e=>{importFile(e.target.files[0]);e.target.value=''}});
-  return h('div',null,h('div',{class:'date'},'Recent'),h('div',{class:'row'},file,h('button',{class:'link',onclick:()=>file.click()},'Find time in a calendar file (.ics)')),
+  return h('div',null,h('h1',{class:'date'},'Recent'),h('div',{class:'row'},file,h('button',{class:'link',onclick:()=>file.click()},'Find time in a calendar file (.ics)')),
     spans.length?h('section',null,spans.map(s=>h('div',{class:'logrow'},h('div',null,h('div',null,nameOf(s.cat)),h('div',{class:'t'},key(new Date(s.start))+' · '+hhmm(s.start)+'–'+hhmm(Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/3600000))),h('button',{class:'link',onclick:()=>deleteSpan(s)},'Delete')))):h('div',{class:'empty'},'Nothing logged in the last 7 days.'));
 }
 function numInput(val,{min=0,max=100,step=.5,label,onchange}){
@@ -176,18 +176,18 @@ function settingsView(){
   const addCat=()=>{const n=newName.value.trim();if(!n)return showToast('Type a name first');const r=setCats(log,[...cs,{id:newCatId(log),n,area:newArea.value}]);if(!r.ok)return showToast(r.error);persist();draw()};
   const fileIn=h('input',{type:'file',accept:'.json,application/json',style:'display:none',onchange:e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>30e6)return showToast('That file is too big');const fr=new FileReader();fr.onload=()=>{const r=restoreBackup(log,String(fr.result));persist();showToast(r.ok?'Restored '+r.added+' new records'+(r.skipped?' ('+r.skipped+' skipped)':''):r.error);draw()};fr.onerror=()=>showToast('Could not read that file');fr.readAsText(f)}});
   const download=()=>{flush();const d=key(new Date()),blob=new Blob([makeBackup(log)],{type:'application/json'}),a=h('a',{href:URL.createObjectURL(blob),download:'daily-tracker-backup-'+d+'.json'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);showToast('Backup downloaded')};
-  return h('div',null,h('div',{class:'date'},'Settings'),
-    h('section',null,h('div',{class:'lab'},'Weekly goals (a normal week)'),cfg.goals.map(g=>h('div',{class:'logrow'},h('span',null,g.n),h('span',{class:'row'},numInput(g.weekly,{label:g.n+' per week',onchange:v=>saveGoal(g.id,v)}),h('span',{class:'t'},g.kind==='time'?'hours':'visits'))))),
-    h('section',null,h('div',{class:'lab'},'Daily minimum by kind of day (hours)'),cfg.modes.filter(m=>!m.paused).map(m=>h('div',{class:'logrow'},h('span',null,m.n),h('span',{class:'row'},numInput(m.floorH,{max:12,step:.25,label:m.n+' minimum hours',onchange:v=>saveFloor(m.id,v)}),h('span',{class:'t'},'hours'))))),
-    h('section',null,h('div',{class:'lab'},'Categories'),cs.map(c=>{
+  return h('div',null,h('h1',{class:'date'},'Settings'),
+    h('section',null,h('h2',{class:'lab'},'Weekly goals (a normal week)'),cfg.goals.map(g=>h('div',{class:'logrow'},h('span',null,g.n),h('span',{class:'row'},numInput(g.weekly,{label:g.n+' per week',onchange:v=>saveGoal(g.id,v)}),h('span',{class:'t'},g.kind==='time'?'hours':'visits'))))),
+    h('section',null,h('h2',{class:'lab'},'Daily minimum by kind of day (hours)'),cfg.modes.filter(m=>!m.paused).map(m=>h('div',{class:'logrow'},h('span',null,m.n),h('span',{class:'row'},numInput(m.floorH,{max:12,step:.25,label:m.n+' minimum hours',onchange:v=>saveFloor(m.id,v)}),h('span',{class:'t'},'hours'))))),
+    h('section',null,h('h2',{class:'lab'},'Categories'),cs.map(c=>{
       const nm=h('input',{type:'text',maxlength:'30',value:c.n,'aria-label':'Name of '+c.n,style:'flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px'});
       nm.addEventListener('change',()=>{const v=nm.value.trim();if(!v){nm.value=c.n;return showToast('A category needs a name')}saveCat(c.id,{n:v})});
       const ar=h('select',{class:'pill','aria-label':'Area of '+c.n,onchange:e=>saveCat(c.id,{area:e.target.value})},AREAS.map(a=>h('option',{value:a.id,selected:a.id===c.area},a.n)));
       return h('div',{class:'logrow',style:'gap:8px'},nm,ar,cs.length>1?h('button',{class:'link',onclick:()=>{const r=setCats(log,cs.filter(x=>x.id!==c.id));if(!r.ok)return showToast(r.error);persist();showToast('Hidden. Your past time keeps its meaning.',()=>{setCats(log,cs);persist();draw()});draw()}},'Hide'):null)}),
       h('div',{class:'add'},newName,newArea,h('button',{class:'btn alt',onclick:addCat},'Add'))),
-    h('section',null,h('div',{class:'lab'},'Streak'),isPaused(meta)?h('div',null,h('div',{class:'sub'},'Paused at '+streak(log,key(new Date()),Date.now()).current+' days while you try the new tracker. It neither counts nor breaks. When you are ready, start counting from today.'),
+    h('section',null,h('h2',{class:'lab'},'Streak'),isPaused(meta)?h('div',null,h('div',{class:'sub'},'Paused at '+streak(log,key(new Date()),Date.now()).current+' days while you try the new tracker. It neither counts nor breaks. When you are ready, start counting from today.'),
       h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn alt',onclick:()=>{if(!confirm('Start counting your streak from today? Days from today on count again, and a missed day will reset it.'))return;const m=resumeStreak(ls,log,meta);if(m){persist();meta=m;showToast('Streak counting from today')}else showToast('Could not save that');draw()}},'Start counting from today'))):h('div',{class:'sub'},'Counting normally. A missed day resets it; rest and sick days never do.')),
-    h('section',null,h('div',{class:'lab'},'Your data'),h('div',{class:'sub'},'Everything stays on this device. A backup is one file you keep; restoring it only adds, it never erases newer work.'),
+    h('section',null,h('h2',{class:'lab'},'Your data'),h('div',{class:'sub'},'Everything stays on this device. A backup is one file you keep; restoring it only adds, it never erases newer work.'),
       h('div',{class:'row',style:'margin-top:10px'},fileIn,h('button',{class:'btn alt',onclick:download},'Download backup'),h('button',{class:'btn alt',onclick:()=>fileIn.click()},'Restore backup'))));
 }
 function draw(){
