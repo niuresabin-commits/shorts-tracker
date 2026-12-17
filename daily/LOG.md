@@ -98,3 +98,6 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - REAL-DATA FINDING: the owner's coding happens in the Claude app, which is not in `apps.conf`, so the exporter makes 0 coding blocks. NOT changed — waiting for the owner's yes before counting Claude (or Chrome) as development.
 - PROBLEM: the fresh-session check-in routines run but cannot push to the repo (git proxy 403 — repo not authorised for those sessions). The Day 3 routine re-ran the tests (all passed) but its log commit was lost. Real work therefore happens in the live session when the owner writes; routines are only a safety net.
 - Tests: 109 passing (UTC, London, New York, Sydney — see final run below).
+
+## Claude app counted as development (17 Dec) — owner said "only count Claude"
+- Added one line `Claude=dev` to `~/.daily-tracker/apps.conf` on the Mac (backup kept as `apps.conf.bak`). Chrome is NOT counted. Exporter now finds coding blocks from the real samples; saved as `~/Downloads/my-coding-blocks.ics` for the owner to pick in the app (suggestions only, nothing is added without a tap).
