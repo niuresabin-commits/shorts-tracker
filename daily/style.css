@@ -4,6 +4,7 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;background:#fff;color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 main{max-width:560px;margin:0 auto;padding:20px 16px 96px}
 h1,h2{margin:0;font-weight:600}
+.lab{font-weight:400}
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
 .date{font-size:20px;font-weight:600}
 .meta{color:var(--mut);font-size:14px;margin-top:2px}
@@ -41,8 +42,8 @@ section{margin-top:28px}
 .logrow{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
 .logrow:first-of-type{border-top:0}
 .logrow .t{font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums}
-.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;align-items:end;height:56px;margin:8px 0 2px}
-.wk div{background:var(--soft);border-radius:3px;position:relative;min-height:3px;width:60%;max-width:34px;margin:0 auto}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;align-items:end;height:64px;margin:8px 0 2px}
+.wk div{background:var(--soft);border-radius:3px;position:relative;min-height:3px;width:12px;border-radius:6px;margin:0 auto}
 .wk div i{position:absolute;left:0;right:0;bottom:0;background:var(--bar);border-radius:3px}
 .wkl{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:11px;color:var(--mut);text-align:center}
 .wkl .today{color:var(--ink);font-weight:700}

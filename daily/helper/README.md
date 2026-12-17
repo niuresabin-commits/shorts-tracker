@@ -23,6 +23,10 @@ Which apps count is in `~/.daily-tracker/apps.conf` (Terminal, iTerm2, Cursor, V
 
 Then choose `activity.ics` in the app. Importing the same period twice never creates duplicates, and time you already logged is never counted twice.
 
+## Which apps did I use?
+    ~/.daily-tracker/dt-apps.sh
+shows minutes per app over the last 7 days (lock screen and idle time hidden) so you can decide what to count in `apps.conf`.
+
 ## Stop / remove completely
 
     sh uninstall.sh          # stops it, keeps your samples
