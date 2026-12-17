@@ -131,3 +131,8 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - Page-level lock: Content Security Policy — scripts only from this site, network only to this site + the owner's Supabase project, no frames/objects/forms.
 - Owner's step: run `supabase-daily.sql` once in Supabase SQL Editor (copy placed in ~/Downloads/daily-tracker-sync-setup.sql, byte-identical). Without it the app says exactly that.
 - New tests: syncui.test.mjs (two browsers vs an intercepted stand-in for Supabase: off = no requests, encrypted rows only, data both ways, deletes travel, wrong passphrase, missing table, turn off keeps data, no password stored). Fixed a flawed check of mine (searching random base64 for words can match by chance; now checks decoded bytes). 119 passing in 4 time zones.
+
+## Faster sync (17 Dec, late) — owner: "the sync works, but it's very slow"
+- Cause: every round read all 16 parts one after another (16+ round trips to the server in Ireland), changes waited 15 s before going up, and the other device only looked for news when reopened or every 5 min.
+- Now: one tiny request asks for the version of every part; only parts that changed are downloaded (one request for all of them); only parts with something new are uploaded, in parallel. Nothing new = ONE small request. Changes go up ~2 s after you make them (and right away when you leave the app); an open app checks for news every 20 s and when the connection comes back. "Sync now" still does a full check as a safety net.
+- Tests: quick-path unit tests (one request when idle, one shard moved per change, deletes, 3 devices writing at once with caches, wiped server refilled) + the two-browser test now syncs with no buttons. 121 passing in 4 time zones; two-browser test 3/3 under load.

@@ -15,12 +15,14 @@ function fakeSupabase({table=true}={}){
     if(!/^Bearer T\d+$/.test(req.headers()['authorization']||''))return send(401,{});
     if(!table)return send(404,{code:'PGRST205',message:"Could not find the table 'public.dt_sync' in the schema cache"});
     const id=(u.searchParams.get('id')||'').replace(/^eq\./,''),uu=u.searchParams.get('u');
-    if(req.method()==='GET'){const r=rows.get(id);return send(200,r?[{u:r.u,blob:r.blob}]:[])}
+    if(req.method()==='GET'){fake.gets++;const idp=u.searchParams.get('id')||'',sel=(u.searchParams.get('select')||'').split(',');let list=[...rows.entries()].map(([i,r])=>({id:i,u:r.u,blob:r.blob}));
+      if(idp.startsWith('eq.'))list=list.filter(r=>r.id===idp.slice(3));else if(idp.startsWith('in.(')){const set=idp.slice(4,-1).split(',');list=list.filter(r=>set.includes(r.id))}
+      return send(200,list.map(r=>Object.fromEntries(sel.map(k=>[k,r[k]]))))}
     if(req.method()==='POST'){const j=JSON.parse(body);if(rows.has(j.id))return send(201,[]);rows.set(j.id,{u:j.u,blob:j.blob});return send(201,[j])}
     if(req.method()==='PATCH'){const r=rows.get(id),exp=+(uu||'').replace(/^eq\./,''),j=JSON.parse(body);if(!r||r.u!==exp)return send(200,[]);r.u=j.u;r.blob=j.blob;return send(200,[j])}
     send(405,{});
   };
-  return{rows,seen,handler};
+  const fake={rows,seen,handler,gets:0};return fake;
 }
 async function device(b,srv,fake,{legacy=null}={}){
   const ctx=await b.newContext({timezoneId:'Europe/London',serviceWorkers:'block',viewport:{width:390,height:844}});
@@ -62,8 +64,13 @@ test('sync: off sends nothing; on carries data both ways, encrypted; mistakes ar
     await phone.p.click('nav >> text=Today');assert.match(await phone.p.textContent('#app'),/\(paused\)/);assert.match(await phone.p.textContent('#app'),/Streak held at/);
     /* phone logs something, it reaches the Mac */
     await phone.p.fill('input[aria-label="Quick add"]','gym 1h');await phone.p.press('input[aria-label="Quick add"]','Enter');
-    await phone.p.evaluate(()=>window.__dt.syncNow(true));await mac.p.evaluate(()=>window.__dt.syncNow(true));
-    assert.equal(await sp(mac.p,'quick'),1);
+    /* no buttons: the phone sends it ~2 s after the change, the Mac's 20 s check brings it in */
+    await phone.p.clock.runFor(2500);await phone.p.waitForFunction(()=>!/"seen":\{\}/.test(localStorage.getItem('dt1-sync'))&&true);
+    const g0=fake.gets;await mac.p.clock.runFor(20500);
+    await mac.p.waitForFunction(()=>window.__dt.log.live('span').some(x=>x.src==='quick'),null,{timeout:15000});
+    assert.ok(fake.gets-g0<=3,'a check is one small request plus the changed shard ('+(fake.gets-g0)+')');
+    /* with nothing new, a check is ONE request */
+    await mac.p.waitForTimeout(300);const g1=fake.gets;await mac.p.clock.runFor(20500);await mac.p.waitForTimeout(800);assert.equal(fake.gets-g1,1);
     /* a delete on the Mac reaches the phone */
     await mac.p.evaluate(()=>{const s=window.__dt.log.live('span').find(x=>x.src==='quick');window.__dt.log.remove(s.id);window.__dt.flush()});
     await mac.p.evaluate(()=>window.__dt.syncNow(true));await phone.p.evaluate(()=>window.__dt.syncNow(true));assert.equal(await sp(phone.p,'quick'),0);

@@ -84,7 +84,9 @@ function mockRest(){const rows=new Map(),seen=[];const s=http.createServer((req,
   if(u.pathname==='/auth/v1/token'){const j=JSON.parse(body);return j.password==='pw'?send(200,{access_token:'TOK'}):send(400,{})}
   if(req.headers.authorization!=='Bearer TOK')return send(401,{});
   const id=(u.searchParams.get('id')||'').replace(/^eq\./,''),uu=u.searchParams.get('u');
-  if(req.method==='GET'){const r=rows.get(id);return send(200,r?[{u:r.u,blob:r.blob}]:[])}
+  if(req.method==='GET'){const idp=u.searchParams.get('id')||'',sel=(u.searchParams.get('select')||'').split(',');let list=[...rows.entries()].map(([i,r])=>({id:i,u:r.u,blob:r.blob}));
+    if(idp.startsWith('eq.'))list=list.filter(r=>r.id===idp.slice(3));else if(idp.startsWith('in.(')){const set=idp.slice(4,-1).split(',');list=list.filter(r=>set.includes(r.id))}
+    return send(200,list.map(r=>Object.fromEntries(sel.map(k=>[k,r[k]]))))}
   if(req.method==='POST'){const j=JSON.parse(body);if(rows.has(j.id))return send(201,[]);rows.set(j.id,{u:j.u,blob:j.blob});return send(201,[j])}
   if(req.method==='PATCH'){const r=rows.get(id),exp=+(uu||'').replace(/^eq\./,''),j=JSON.parse(body);if(!r||r.u!==exp)return send(200,[]);r.u=j.u;r.blob=j.blob;return send(200,[j])}
   send(405,{})})});
@@ -100,4 +102,40 @@ test('real transport: sign in, sync two devices through a REST stand-in, nothing
     assert.ok(srv.seen.every(x=>x.key==='k'));
     await assert.rejects(restTransport({url:srv.url,apikey:'k',token:'bad'}).get('salt'),/401/);
   }finally{await srv.close()}
+});
+/* the quick path: versions first, then only changed shards, uploads in parallel */
+function fastServer(){const s=fakeServer();s.heads=0;s.many=0;s.fetched=0;
+  s.tr.heads=async()=>{s.heads++;return [...s.rows.entries()].map(([id,r])=>({id,u:r.u}))};
+  s.tr.getMany=async ids=>{s.many++;s.fetched+=ids.length;return ids.filter(i=>s.rows.has(i)).map(i=>({id:i,u:s.rows.get(i).u,blob:s.rows.get(i).blob}))};
+  const g=s.tr.get;s.tr.get=async id=>{throw new Error('slow path used for '+id)};s.slowGet=g;return s}
+test('quick sync: nothing new = one tiny request; a change moves only its own shard',async()=>{
+  const srv=fastServer(),A=dev(),B=dev();
+  const salt=newSalt();srv.rows.set('salt',{u:1,blob:salt});const key=await deriveKey('phrase number one',salt,IT);
+  for(let i=0;i<50;i++)A.add(ev('span',{id:'x'+i,cat:'x',start:i,end:i+1}));
+  let ca=(await syncOnce(A,srv.tr,key)).cache,cb=(await syncOnce(B,srv.tr,key)).cache;assert.equal(fingerprint(A),fingerprint(B));
+  const h=srv.heads,m=srv.many,w=srv.writes;
+  ca=(await syncOnce(A,srv.tr,key,{cache:ca})).cache;
+  assert.equal(srv.heads-h,1);assert.equal(srv.many-m,0,'no downloads');assert.equal(srv.writes-w,0,'no uploads');
+  B.add(ev('span',{id:'new-one',cat:'x',start:1,end:2}));const r1=await syncOnce(B,srv.tr,key,{cache:cb});cb=r1.cache;assert.equal(r1.pushed,1,'one shard uploaded');
+  const f=srv.fetched;const r2=await syncOnce(A,srv.tr,key,{cache:ca});ca=r2.cache;
+  assert.equal(srv.fetched-f,1,'one shard downloaded');assert.equal(r2.pulled,1);assert.ok(A.get('new-one'));assert.equal(r2.pushed,0);
+  /* deletes travel the same way */
+  A.remove('x3');await syncOnce(A,srv.tr,key,{cache:ca});await syncOnce(B,srv.tr,key,{cache:cb});assert.equal(B.get('x3'),null);
+  /* full=true ignores the cache and still agrees */
+  const r3=await syncOnce(B,srv.tr,key,{cache:cb,full:true});assert.equal(r3.pushed,0);assert.equal(fingerprint(A),fingerprint(B));
+});
+test('quick sync: simultaneous writers with caches lose nothing; a wiped server is refilled',async()=>{
+  const srv=fastServer(),D=[dev(),dev(),dev()],C=[null,null,null];
+  const salt=newSalt();srv.rows.set('salt',{u:1,blob:salt});const key=await deriveKey('phrase number one',salt,IT);
+  let seed=9;const R=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;let id=0;
+  for(let step=0;step<240;step++){const d=Math.floor(R()*3),L=D[d],x=R();
+    if(x<.6)L.add(ev('span',{id:'e'+(id++),cat:'x',start:step,end:step+1},step));
+    else if(x<.8){const l=L.live('span');if(l.length)L.remove(l[Math.floor(R()*l.length)].id,step)}
+    else{const l=L.live('span');if(l.length)L.edit(l[Math.floor(R()*l.length)].id,{end:step+9},step)}
+    if(R()<.2){const res=await Promise.all([0,1,2].filter(i=>i===d||R()<.3).map(async i=>[i,(await syncOnce(D[i],srv.tr,key,{cache:C[i]})).cache]));res.forEach(([i,c])=>C[i]=c)}}
+  for(let r=0;r<2;r++)for(let d=0;d<3;d++)C[d]=(await syncOnce(D[d],srv.tr,key,{cache:C[d]})).cache;
+  assert.equal(fingerprint(D[0]),fingerprint(D[1]));assert.equal(fingerprint(D[1]),fingerprint(D[2]));
+  /* the server loses its shards: the next device to sync puts everything back */
+  [...srv.rows.keys()].filter(k=>k.startsWith('shard-')).forEach(k=>srv.rows.delete(k));
+  await syncOnce(D[0],srv.tr,key,{cache:C[0]});const E=dev();await syncOnce(E,srv.tr,key);assert.equal(fingerprint(E),fingerprint(D[0]));
 });
