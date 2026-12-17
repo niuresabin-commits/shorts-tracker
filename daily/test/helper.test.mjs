@@ -77,3 +77,10 @@ test('helper file: added by itself only when safe; other calendars and overlaps 
   /* blocks older than 7 days are only suggested */
   const l4=new Log();ensureCats(l4,1);assert.equal(importICS(l4,text,now+9*864e5,{auto:true}).added.length,0);
 });
+test('blocks that were suggested earlier (picked by hand) are added once auto is on, and only once',()=>{
+  const text=run(mins('Terminal',0,30),LATER),now=LATER*1000,log=new Log();ensureCats(log,1);
+  assert.equal(importICS(log,text,now,{auto:false}).made,1);assert.equal(pending(log,now).length,1);
+  const r=importICS(log,text,now,{auto:true});assert.equal(r.added.length,1);assert.equal(pending(log,now).length,0);
+  assert.equal(importICS(log,text,now,{auto:true}).added.length,0);
+  assert.equal(log.live('span').filter(x=>x.src==='helper').length,1);
+});

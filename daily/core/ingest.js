@@ -63,9 +63,12 @@ export function importICS(log,text,now=Date.now(),{auto=false}={}){
   p.events.forEach(e=>{
     const area=guessArea(e.title,'');if(area==='other'){ignored++;return}
     const id='S:ics:'+hash((e.uid||'')+'|'+e.start+'|'+e.end);
+    const fresh=e.end>=now-7*864e5&&overlapFraction(log,e.start,e.end)===0;
+    const waiting=log.get(id);                                     /* suggested earlier (e.g. picked by hand before auto was on) and still waiting */
+    if(auto&&helper&&fresh&&waiting&&waiting.kind==='suggestion'){const r=accept(log,id,{},now);if(r.ok)added.push(r.span);return}
     if(!suggest(log,{id,src:helper?'helper':'calendar',start:e.start,end:e.end,area,note:e.title},now)){ignored++;return}
     made++;
-    if(auto&&helper&&e.end>=now-7*864e5&&overlapFraction(log,e.start,e.end)===0){const r=accept(log,id,{},now);if(r.ok)added.push(r.span)}
+    if(auto&&helper&&fresh){const r=accept(log,id,{},now);if(r.ok)added.push(r.span)}
   });
   return{ok:true,made,added,helper,ignored,skipped:p.skipped,total:p.events.length};
 }
