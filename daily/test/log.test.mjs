@@ -36,3 +36,33 @@ test('log: change a block, undo it, guard bad times, past midnight',async()=>{
     assert.deepEqual(errs,[]);await ctx.close();
   }finally{await b.close();srv.close&&srv.close()}
 });
+test('timer: started / stopped earlier with one tap, no pop-ups',async()=>{
+  const srv=await serve(REPO),b=await pw.chromium.launch();
+  try{
+    const ctx=await b.newContext({timezoneId:'UTC',serviceWorkers:'block',viewport:{width:390,height:844}});const p=await ctx.newPage();
+    const errs=[],dialogs=[];p.on('pageerror',e=>errs.push(e.message));p.on('dialog',d=>{dialogs.push(d.message());d.dismiss()});
+    await p.clock.install({time:new Date(NOW)});await p.goto(srv.url+'daily/index.html');await p.waitForSelector('.status');
+    await p.click('button:has-text("Started earlier")');await p.click('.ago >> button:has-text("45 min")');await p.waitForSelector('#clock');
+    assert.match(await p.textContent('#clock'),/^0:45:/);
+    await p.click('button:has-text("I stopped earlier")');
+    const chips=await p.locator('.ago .chip').allTextContents();assert.deepEqual(chips,['5 min','10 min','15 min','30 min'],'only times inside the session');
+    await p.click('.ago >> button:has-text("15 min")');await p.waitForSelector('.toast');assert.match(await p.textContent('.toast'),/Saved 30m/);
+    /* typed minutes, with a guard */
+    await p.click('button:has-text("Started earlier")');await p.fill('input[aria-label="Minutes ago"]','9999');await p.click('.ago >> button:has-text("OK")');
+    assert.match(await p.textContent('.toast'),/between 0 and 720/);
+    await p.fill('input[aria-label="Minutes ago"]','20');await p.press('input[aria-label="Minutes ago"]','Enter');assert.match(await p.textContent('#clock'),/^0:20:/);
+    assert.deepEqual(dialogs,[]);assert.deepEqual(errs,[]);await ctx.close();
+  }finally{await b.close();srv.close&&srv.close()}
+});
+test('regression: timer twice in a row and gym visit toggled twice both work in the app',async()=>{
+  const srv=await serve(REPO),b=await pw.chromium.launch();
+  try{
+    const ctx=await b.newContext({timezoneId:'UTC',serviceWorkers:'block',viewport:{width:390,height:844}});const p=await ctx.newPage();
+    const errs=[];p.on('pageerror',e=>errs.push(e.message));
+    await p.clock.install({time:new Date(NOW)});await p.goto(srv.url+'daily/index.html');await p.waitForSelector('.status');
+    for(let i=0;i<2;i++){await p.click('button:has-text("Started earlier")');await p.click('.ago >> button:has-text("30 min")');await p.waitForSelector('#clock');await p.click('button:has-text("Finish")');await p.waitForSelector('.toast');assert.match(await p.textContent('.toast'),/Saved 30m/,'round '+i)}
+    for(let i=0;i<2;i++){await p.click('button:has-text("I went today")');assert.match(await txt(p),/Done today/);await p.click('button:has-text("Undo today")');assert.doesNotMatch(await txt(p),/Done today/)}
+    await p.click('button:has-text("I went today")');await p.reload();await p.waitForSelector('.status');assert.match(await txt(p),/Done today/);
+    assert.deepEqual(errs,[]);await ctx.close();
+  }finally{await b.close();srv.close&&srv.close()}
+});

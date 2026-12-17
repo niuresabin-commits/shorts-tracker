@@ -118,3 +118,7 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
   - Log: grouped by day ("Today", "Yesterday", "Monday 14 Dec") with day totals, no raw dates. Tap a row to change its category or times (past midnight works, future end refused, Undo after saving); Delete lives there too.
   - Week: "Kinds of day" now says only what is unusual (or "All normal days so far").
 - New test `log.test.mjs`; ui/pause tests updated for the new wording. 113 passing (pause file re-run in UTC + Sydney after the wording fix).
+- Week: one clear chart of hours per day + the week's total, goals as simple progress rows (was five separate mini charts).
+- No more pop-up boxes: "Started earlier" / "I stopped earlier" now show one-tap choices (5 min ... 2h, only times that fit) plus a minutes box; a suggestion's "Change" opens the same inline editor as the Log (category + times).
+- **BUG FOUND AND FIXED (important):** after a timer was finished or discarded, starting another one silently did nothing (the new timer reused a fixed id and lost to that id's earlier delete). Same class: "I went today" -> "Undo today" -> "I went today" did not stick. Added `Log.put()` (a new local record under a fixed id always beats an earlier delete, also after merging with another device) and used it for timer, gym visits, settings, kinds of day, categories. Regression tests in timer.test.mjs and log.test.mjs.
+- Tests: 116 passing in 4 time zones.

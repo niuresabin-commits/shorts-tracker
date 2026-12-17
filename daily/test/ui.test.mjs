@@ -105,8 +105,9 @@ test('found-for-you: phone link + calendar file become suggestions you accept, c
     await p.click('nav >> text=Log');await p.setInputFiles('input[type=file]',{name:'c.ics',mimeType:'text/calendar',buffer:Buffer.from(ics)});
     await p.waitForSelector('.toast');await p.click('nav >> text=Today');assert.match(await txt(p),/From your calendar/);
     const before=await p.evaluate(()=>window.__dt.log.live('span').length);
-    p.on('dialog',d=>d.accept('30'));
     await p.locator('.goal:has-text("From your phone") >> button:has-text("Change")').click();
+    assert.equal(await p.inputValue('.logrow.edit input[aria-label="Start time"]'),'09:00');
+    await p.fill('.logrow.edit input[aria-label="End time"]','09:30');await p.click('.logrow.edit >> button:has-text("Add")');
     const spans=await p.evaluate(()=>window.__dt.log.live('span').filter(s=>s.src==='suggested').map(s=>(s.end-s.start)/60000));assert.deepEqual(spans,[30]);
     await p.locator('.goal:has-text("From your calendar") >> button:has-text("Dismiss")').click();
     assert.doesNotMatch(await txt(p),/Found for you/);

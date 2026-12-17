@@ -96,3 +96,12 @@ test('timer: a forgotten timer counts at most 12 hours, and finishing with an ea
   const f=T.finish(log,t0+30*3600e3,{endMs:t0+2*3600e3});assert.equal(f.seconds,7200);
   assert.equal(Object.values(secondsByDay(log,t0+30*3600e3)).reduce((a,o)=>a+(o.c1||0),0),7200);
 });
+test('regression: a second timer after finishing or discarding the first really starts (fixed id must beat its old delete)',()=>{
+  const log=new Log(),now=at(2026,12,16,9);
+  T.start(log,'c1',now);assert.ok(T.finish(log,now+3600e3).ok);
+  assert.ok(T.start(log,'c2',now+3700e3).ok);assert.equal(T.current(log).cat,'c2','second timer runs');
+  T.discard(log,now+3800e3);assert.ok(T.start(log,'c3',now+3900e3).ok);assert.equal(T.current(log).cat,'c3','third timer runs');
+  /* and it survives a merge with an older copy that still has the delete */
+  const other=new Log();other.merge(log.all().filter(e=>e.id!=='timer:current'));other.add({id:'timer:current',kind:'timer',del:true,rev:2,ts:now});
+  other.merge(log);assert.equal(T.current(other).cat,'c3');
+});

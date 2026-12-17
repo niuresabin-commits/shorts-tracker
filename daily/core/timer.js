@@ -11,7 +11,7 @@ export function start(log,cat,now=Date.now(),{agoMin=0}={}){
   if(typeof cat!=='string'||!cat)return{ok:false,error:'Pick a category first.'};
   if(current(log))return{ok:false,error:'A timer is already running.'};
   const ago=Math.min(MAX_AGO_MIN,Math.max(0,+agoMin||0));
-  const t=ev('timer',{id:TIMER_ID,cat,segs:[[now-ago*60000,null]]},now);log.add(t);return{ok:true,timer:t};
+  const t=log.put(ev('timer',{id:TIMER_ID,cat,segs:[[now-ago*60000,null]]},now));return{ok:true,timer:t};
 }
 export function pause(log,now=Date.now()){
   const t=current(log);if(!isRunning(t))return{ok:false,error:'Nothing is running.'};

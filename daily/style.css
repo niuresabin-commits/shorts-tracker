@@ -56,3 +56,12 @@ section>button.logrow.tap:first-of-type{border-top:0}
 button.logrow.tap:hover{background:var(--soft,#f6f6f6)}
 .logrow.edit{flex-direction:column;align-items:stretch;gap:10px}
 .lab.day span+span{text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
+.wk.big{height:120px;margin-top:22px}
+.wk.big>div{background:none;width:auto;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:0}
+.wk.big b{font-size:11px;font-weight:500;color:var(--mut);margin-bottom:4px;font-variant-numeric:tabular-nums;min-height:14px}
+.wk.big .col{width:14px;flex:1;background:var(--soft);border-radius:7px;position:relative;overflow:hidden}
+.wk.big .col i{position:absolute;left:0;right:0;bottom:0;background:var(--bar);border-radius:7px}
+.wk.big .fut .col{opacity:.45}
+.ago{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.ago .chips{margin:8px 0}
+.logrow.edit select{flex:1 1 100%}

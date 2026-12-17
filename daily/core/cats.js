@@ -28,7 +28,7 @@ export function cleanCats(list){
 export function setCats(log,list,now=Date.now()){
   const cats=cleanCats(list);if(!cats.length)return{ok:false,error:'Keep at least one category.'};
   const cur=log.get(USER_CATS_ID);
-  if(cur)log.edit(USER_CATS_ID,{cats},now);else log.add(ev('config',{id:USER_CATS_ID,cats},now));
+  if(cur)log.edit(USER_CATS_ID,{cats},now);else log.put(ev('config',{id:USER_CATS_ID,cats},now));
   return{ok:true,cats};
 }
 export function newCatId(log,now=Date.now()){return 'u:'+now.toString(36)+Math.random().toString(36).slice(2,6)}
