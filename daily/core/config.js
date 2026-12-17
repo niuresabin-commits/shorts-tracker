@@ -31,7 +31,7 @@ export function getConfig(log){
 export function setConfig(log,cfg,now=Date.now()){
   const clean=cleanConfig(cfg),cur=log.get(CONFIG_ID);
   if(cur)return log.edit(CONFIG_ID,clean,now);
-  const e=ev('config',Object.assign({id:CONFIG_ID},clean),now);log.add(e);return e;
+  return log.put(ev('config',Object.assign({id:CONFIG_ID},clean),now));
 }
 export const scaleFor=(mode,area)=>{const s=mode.scale||{};return typeof s[area]==='number'?s[area]:typeof s.all==='number'?s.all:1};
 /* a day's kind: the latest "mode" event for that day, else Normal */
@@ -41,5 +41,5 @@ export function dayMode(log,day,cfg){
 export function setMode(log,day,modeId,now=Date.now()){
   const id='mode:'+day,cur=log.get(id);
   if(cur)return log.edit(id,{mode:modeId,day},now);
-  const e=ev('mode',{id,day,mode:modeId},now);log.add(e);return e;
+  return log.put(ev('mode',{id,day,mode:modeId},now));
 }

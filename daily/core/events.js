@@ -24,6 +24,8 @@ export function mergeInto(map,e){
 export class Log{
   constructor(events=[]){this.m=new Map();events.forEach(e=>mergeInto(this.m,e))}
   add(e){return mergeInto(this.m,e)}
+  /* a NEW local record under a fixed id (the timer, a gym visit, settings): it must win over an earlier delete of the same id */
+  put(e){const cur=this.m.get(e.id);if(cur)e=Object.assign({},e,{rev:(cur.rev||1)+1,ts:Math.max(e.ts||0,cur.ts||0)});this.m.set(e.id,e);return e}
   merge(other){let n=0;(other instanceof Log?other.all():other).forEach(e=>{if(mergeInto(this.m,e))n++});return n}
   /* edit = same id, higher revision */
   edit(id,patch,now=Date.now()){const cur=this.m.get(id);if(!cur||cur.del)return null;const e=Object.assign({},cur,patch,{id,kind:cur.kind,rev:(cur.rev||1)+1,ts:Math.max(now,cur.ts||0)});this.m.set(id,e);return e}
