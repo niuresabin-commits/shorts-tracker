@@ -257,12 +257,29 @@ function goalRow(g,today){
   if(!time&&g.state!=='off')kids.push(h('button',{class:'link',onclick:()=>toggleVisit(g.id,today)},g.doneToday>0?'Undo today':'I went today'));
   return h('div',{class:'goal'},kids);
 }
+/* the end-of-day check: time your Mac added by itself is shown once ("Look right?") so a wrong guess costs one tap */
+function reviewCard(today,now){
+  const hr=new Date(now).getHours(),cand=[...(hr>=17?[today]:[]),addk(today,-1)];
+  for(const day of cand){
+    if(log.get('ack:'+day))continue;
+    const sp=log.live('span').filter(x=>x.src==='helper'&&x.end>x.start&&key(new Date(x.start))===day).sort((a,b)=>a.start-b.start);
+    if(!sp.length)continue;
+    const names=catNames(log),tot=sp.reduce((a,x)=>a+(Math.min(x.end,now)-x.start),0)/36e5;
+    return h('section',null,h('h2',{class:'lab'},'Check what your Mac added'),
+      h('div',{class:'goal'},h('div',{class:'h'},h('span',{class:'n'},(day===today?'Today':'Yesterday')+' · '+dur(tot)),h('span',{class:'v'},sp.length+(sp.length>1?' blocks':' block'))),
+        h('div',{class:'sub'},sp.slice(0,4).map(x=>(names[x.cat]||'Other')+' '+hhmm(x.start)+'–'+hhmm(x.end)).join(' · ')+(sp.length>4?' · …':'')),
+        h('div',{class:'row'},h('button',{class:'btn',onclick:()=>{log.put(ev('metric',{id:'ack:'+day,name:'review',day,value:1}));persist();showToast('Thanks, noted',()=>{log.remove('ack:'+day);persist();draw()});draw()}},'Looks right'),
+          h('button',{class:'btn alt',onclick:()=>{tab='log';draw();window.scrollTo(0,0)}},'Change something'))));
+  }
+  return null;
+}
 function todayView(now,today){
   const plan=planFor(log,today,now),st=streak(log,today,now),cs=consistency(log,today,now);
   const next=plan.focus.length?plan.goals.find(g=>g.id===plan.focus[0]):null;
   return h('div',null,header(now,today,plan,st,cs),statusBlock(plan,st),
     next&&!plan.floor.paused?h('div',{class:'sub'},'Next: '+next.n+(next.kind==='time'?' · '+dur(next.todayLeft):'')):null,
     (()=>{const n=noticedNow(today,now);return n.length?h('p',{class:'noticed'},n[0].text):null})(),
+    reviewCard(today,now),
     linkAsk(),suggestBlock(now),
     h('section',null,timerBlock(now)),
     h('section',null,h('h2',{class:'lab'},'This week'),plan.goals.map(g=>goalRow(g,today))));
