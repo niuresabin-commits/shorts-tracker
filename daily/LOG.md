@@ -153,3 +153,8 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - Method: dataviz skill: categorical colours from the validated palette in fixed slot order, colour follows the category (never its rank; dropping categories repaints nothing; >8 share a neutral), 4 px rounded bars with 2 px gaps, one hue for the sequential heat grid, no dual axis, labels only where needed, charts have text alternatives, tap targets >= 44 px. Plain HTML/SVG, no libraries, nothing loaded from outside.
 - `core/dash.js` (pure numbers, DST-safe hour splitting) + `derive.intervals()` shared with the existing day totals (legacy-equivalence tests unchanged and green).
 - Tests: dash.test.mjs + a dashboard browser test; a11y test now judges translucent backgrounds over white; 132 passing in 4 time zones.
+
+## Finish day: bug hunt, privacy check, hand-off, switch-over (18 Dec)
+- Bug hunt: new final.test.mjs (sync at real size: 2500+ events, fresh device ends identical, idle check = 1 request; every screen at 320/390/768/1280 on 2 years of data; monkey test on imported history). Extended monkey seeds 4-9 (Sydney) and 21-23 (New York): all pass. Full suite: 135/135 pass in UTC, London, New York and Sydney.
+- Privacy check written up in HANDOFF.md section 3: zero requests with sync off, only the owner's Supabase with sync on (CSP), server holds encrypted blobs only, passphrase never stored, key non-extractable and deleted on sync off, sp5 never written, old files unchanged since 20 Nov, helper records app name + idle only.
+- HANDOFF.md: how to use it, if something breaks, privacy check, switch-over plan. Merge to main still waits for the owner's go-ahead.
