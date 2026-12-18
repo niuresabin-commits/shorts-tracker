@@ -147,3 +147,9 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - App: "Check what your Mac added" card on Today (today after 17:00, otherwise yesterday): total, number of blocks, the times; "Looks right" (one tap, undoable, remembered per day) or "Change something" (opens the Log where each block can be fixed). Shows once per day, only when the Mac actually added time.
 - Computer reconnect note: after the cloud worker restarted I re-attached only the Downloads folder (owner-approved prompt).
 - Tests: 125 passing in 4 time zones.
+
+## Log tab is now a dashboard (18 Dec) — owner: "too many words and numbers; make it a dashboard, chart/line graph, a bit glassy but not too much"
+- Log = four soft glass cards over a very faint colour wash (only this screen; the rest stays plain white): (1) Last 7 days: total, change vs the week before, stacked bar per day coloured by category, tap a day for its breakdown; (2) Where it went: bars per category (doubles as the legend); (3) Last 4 weeks: daily hours + 7-day average line; (4) When you work: hour-by-day heat grid + busiest hour. The old list of blocks is one tap away under "Edit blocks" (still editable, undo works).
+- Method: dataviz skill: categorical colours from the validated palette in fixed slot order, colour follows the category (never its rank; dropping categories repaints nothing; >8 share a neutral), 4 px rounded bars with 2 px gaps, one hue for the sequential heat grid, no dual axis, labels only where needed, charts have text alternatives, tap targets >= 44 px. Plain HTML/SVG, no libraries, nothing loaded from outside.
+- `core/dash.js` (pure numbers, DST-safe hour splitting) + `derive.intervals()` shared with the existing day totals (legacy-equivalence tests unchanged and green).
+- Tests: dash.test.mjs + a dashboard browser test; a11y test now judges translucent backgrounds over white; 132 passing in 4 time zones.

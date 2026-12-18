@@ -15,7 +15,7 @@ test('log: change a block, undo it, guard bad times, past midnight',async()=>{
     await p.fill('input[aria-label="Quick add"]','gym 1h yesterday');await p.press('input[aria-label="Quick add"]','Enter');
     await p.reload();await p.waitForSelector('.status');
     assert.equal(await p.textContent('.chip[aria-pressed="true"]'),'Study');
-    await p.click('nav >> text=Log');const t=await txt(p);assert.match(t,/Today/);assert.match(t,/Yesterday/);assert.doesNotMatch(t,/2026-12/);
+    await p.click('nav >> text=Log');await p.click('summary:has-text("Edit blocks")');const t=await txt(p);assert.match(t,/Today/);assert.match(t,/Yesterday/);assert.doesNotMatch(t,/2026-12/);
     /* change category + times */
     await p.click('button.logrow.tap:has-text("Study")');
     await p.selectOption('.logrow.edit select','a:dev');await p.fill('input[aria-label="Start time"]','13:30');await p.fill('input[aria-label="End time"]','15:00');
@@ -78,9 +78,38 @@ test('end-of-day check: shown once for time the Mac added, one tap to confirm, u
     let t=await txt(p);assert.match(t,/Check what your Mac added/);assert.match(t,/Today · 2h 30m/);assert.match(t,/2 blocks/);
     await p.click('button:has-text("Looks right")');assert.doesNotMatch(await txt(p),/Check what your Mac added/);
     await p.click('.toast button');assert.match(await txt(p),/Check what your Mac added/,'undo brings it back');
-    await p.click('button:has-text("Change something")');assert.match(await txt(p),/Recent/);assert.match(await txt(p),/from your Mac/);
+    await p.click('button:has-text("Change something")');assert.equal(await p.textContent('h1'),'Log');assert.match(await txt(p),/from your Mac/);
     await p.click('nav >> text=Today');await p.click('button:has-text("Looks right")');await p.reload();await p.waitForSelector('.status');
     assert.doesNotMatch(await txt(p),/Check what your Mac added/,'stays confirmed after reload');
     assert.deepEqual(errs,[]);await ctx.close();
+  }finally{await b.close();srv.close&&srv.close()}
+});
+test('Log dashboard: charts for the week, tap a day for details, colours stay with their category, nothing external',async()=>{
+  const srv=await serve(REPO),b=await pw.chromium.launch();
+  try{
+    const ctx=await b.newContext({timezoneId:'UTC',serviceWorkers:'block',viewport:{width:390,height:844}});const p=await ctx.newPage();
+    const errs=[],out=[];p.on('pageerror',e=>errs.push(e.message));p.on('request',r=>{if(!r.url().startsWith(srv.url))out.push(r.url())});
+    await p.clock.install({time:new Date(NOW)});await p.goto(srv.url+'daily/index.html');await p.waitForSelector('.status');
+    await p.click('nav >> text=Log');assert.match(await txt(p),/Nothing yet/,'friendly empty state, no empty charts');assert.equal(await p.locator('.stack').count(),0);
+    await p.evaluate(()=>{const L=window.__dt.log,d=n=>Date.parse('2026-12-16T00:00:00Z')+n*864e5,h=3600e3;
+      const add=(i,cat,day,a,b)=>L.add({id:'d'+i,kind:'span',ts:1,rev:1,cat,start:d(day)+a*h,end:d(day)+b*h,src:'manual'});
+      add(1,'a:dev',0,9,12);add(2,'a:gym',0,13,14);add(3,'a:dev',-1,10,12);add(4,'a:study',-2,15,17);add(5,'a:dev',-9,9,10);
+      for(let i=0;i<20;i++)add(10+i,'a:dev',-3-i,9,10);window.__dt.flush();window.__dt.draw()});
+    await p.click("nav >> text=Log");
+    const t=await txt(p);assert.match(t,/Last 7 days/);assert.match(t,/Where it went/);assert.match(t,/Last 4 weeks/);assert.match(t,/When you work/);
+    assert.equal(await p.locator('.dcol').count(),7);assert.equal(await p.locator('h1').count(),1);
+    const colorOf=async cat=>p.evaluate(c=>window.getComputedStyle(document.querySelector('.wrow .dot[style*="background"]')).backgroundColor,cat);
+    /* today is selected: 3h dev + 1h gym */
+    assert.match(await p.textContent('.pick'),/Today.*4h/);
+    await p.click('.dcol >> nth=4');assert.match(await p.textContent('.pick'),/2h/);assert.equal(await p.getAttribute('.dcol >> nth=4','aria-pressed'),'true');
+    /* the same category keeps its colour in the stack, the list and the day detail */
+    const cols=await p.evaluate(()=>[...document.querySelectorAll('.wrow')].map(r=>[r.querySelector('.wn').textContent,getComputedStyle(r.querySelector('.dot')).backgroundColor]));
+    const dev=cols.find(c=>/Development/.test(c[0]))[1],gym=cols.find(c=>/Gym/.test(c[0]))[1];assert.notEqual(dev,gym);
+    await p.click('.dcol >> nth=6');const pickDot=await p.evaluate(()=>[...document.querySelectorAll('.pr')].map(r=>[r.textContent,getComputedStyle(r.querySelector('.dot')).backgroundColor]));
+    assert.equal(pickDot.find(x=>/Development/.test(x[0]))[1],dev);
+    /* editing is still one tap away */
+    assert.equal(await p.locator('button.logrow.tap').first().isVisible(),false,'blocks are tucked away until opened');
+    await p.click('summary:has-text("Edit blocks")');assert.equal(await p.locator('button.logrow.tap').first().isVisible(),true);
+    assert.deepEqual(errs,[]);assert.deepEqual(out,[]);await ctx.close();
   }finally{await b.close();srv.close&&srv.close()}
 });

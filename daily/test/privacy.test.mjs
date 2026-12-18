@@ -5,7 +5,7 @@ const D=path.join(REPO,'daily');
 const src=['index.html','main.js','sw.js','style.css',...fs.readdirSync(path.join(D,'core')).map(f=>'core/'+f)].map(f=>[f,fs.readFileSync(path.join(D,f),'utf8')]);
 test('no web address appears in the app code (except in comments about the schema)',()=>{
   /* the one exception: the owner's own Supabase project, named only in the sync module */
-  src.forEach(([f,t])=>{const urls=(t.match(/https?:\/\/[^\s'"`)]+/g)||[]).filter(u=>!/^http:\/\/(x|127\.0\.0\.1)/.test(u)).filter(u=>!((f==='core/sync.js'||f==='index.html')&&u.replace(/;$/,'')==='https://jokqpfnopuqnudgvnybh.supabase.co'));assert.deepEqual(urls,[],f+' mentions '+urls)});
+  src.forEach(([f,t])=>{const urls=(t.match(/https?:\/\/[^\s'"`)]+/g)||[]).filter(u=>!/^http:\/\/(x|127\.0\.0\.1)/.test(u)).filter(u=>!(f==='main.js'&&u==='http://www.w3.org/2000/svg'))   /* the SVG namespace label (an identifier, never fetched) */.filter(u=>!((f==='core/sync.js'||f==='index.html')&&u.replace(/;$/,'')==='https://jokqpfnopuqnudgvnybh.supabase.co'));assert.deepEqual(urls,[],f+' mentions '+urls)});
 });
 test('only the sync module can use the network, and the screens load it only after you turn sync on',()=>{
   src.forEach(([f,t])=>{if(f==='core/sync.js'||f==='sw.js')return;assert.doesNotMatch(t.replace(/\/\*[\s\S]*?\*\//g,''),/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b/,f+' uses the network')});

@@ -30,7 +30,7 @@ test('fresh install: timer, quick add, undo, mode, delete, tabs',async()=>{
     // mode
     await p.selectOption('select[aria-label="Kind of day"]','rest');assert.match(await txt(p),/Rest|Day kept/);
     // log tab and delete
-    await p.click('nav >> text=Log');assert.match(await txt(p),/Development/);
+    await p.click('nav >> text=Log');assert.match(await txt(p),/Development/);await p.click('summary:has-text("Edit blocks")');
     await p.click('button.logrow.tap >> nth=0');await p.click('.logrow.edit >> button:has-text("Delete")');await p.waitForSelector('.toast');
     await p.click('nav >> text=Week');assert.match(await txt(p),/Kinds of day/);
     await p.click('nav >> text=Today');

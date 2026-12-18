@@ -9,17 +9,21 @@ export const validKey=k=>typeof k==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(k)&&key
 export const mondayOf=d=>ad(d,-((d.getDay()+6)%7));
 export const weekDays=day=>{const m=mondayOf(fk(day));return[0,1,2,3,4,5,6].map(i=>key(ad(m,i)))};
 /* seconds per local day, per category. A span that crosses midnight is split between the days. An open span (no end) runs until `now`. */
+/* every logged interval as {cat,start,end} (ms), clamped to now; an unfinished timer counts at most 12 hours */
+export function intervals(log,now=Date.now()){
+  const out=[],push=(cat,start,e0)=>{const end=Math.min(e0==null?now:e0,now);if(!(end>start)||!isFinite(start)||!isFinite(end))return;out.push({cat,start,end})};   /* time that has not happened yet never counts */
+  log.live('span').forEach(e=>push(e.cat,e.start,e.end));
+  log.live('timer').forEach(t=>(Array.isArray(t.segs)?t.segs:[]).forEach(g=>{if(Array.isArray(g))push(t.cat,g[0],g[1]==null?(+g[0]||0)+12*3600e3:g[1])}));
+  return out;
+}
 export function secondsByDay(log,now=Date.now()){
   const out={};
-  const add=(cat,start,e0)=>{
-    const end=Math.min(e0==null?now:e0,now);if(!(end>start)||!isFinite(start)||!isFinite(end))return;   /* time that has not happened yet never counts */
+  intervals(log,now).forEach(({cat,start,end})=>{
     let x=new Date(start);x.setHours(0,0,0,0);
     for(let guard=0;x.getTime()<end&&guard<400;x=ad(x,1),guard++){
       const lo=Math.max(start,x.getTime()),hi=Math.min(end,ad(x,1).getTime());
-      if(hi>lo){const k=key(x),s=(hi-lo)/1000,o=out[k]||(out[k]={});o[cat]=(o[cat]||0)+s}}
-  };
-  log.live('span').forEach(e=>add(e.cat,e.start,e.end));
-  log.live('timer').forEach(t=>(Array.isArray(t.segs)?t.segs:[]).forEach(g=>{if(Array.isArray(g))add(t.cat,g[0],g[1]==null?(+g[0]||0)+12*3600e3:g[1])}));   /* a timer left running counts at most 12 hours until you finish it */   /* a running timer counts live */
+      if(hi>lo){const k=key(x),sec=(hi-lo)/1000,o=out[k]||(out[k]={});o[cat]=(o[cat]||0)+sec}}
+  });
   return out;
 }
 export const totalSeconds=(byCat)=>Object.keys(byCat||{}).reduce((s,c)=>s+byCat[c],0);

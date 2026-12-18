@@ -6,6 +6,7 @@ import {getConfig,setMode,dayMode,setConfig} from './core/config.js';
 import {planFor} from './core/plan.js';
 import {streak,consistency} from './core/streak.js';
 import {key,fk,addk,weekDays,secondsByDayArea} from './core/derive.js';
+import {dayStack,catTotals,trend,hourGrid,colorMap} from './core/dash.js';
 import * as T from './core/timer.js';
 import {parseQuick,catsFromLog} from './core/quickadd.js';
 import {ev} from './core/events.js';
@@ -324,20 +325,75 @@ function editRow(s,cs,nameOf){
   return timeEditor(s,cs,nameOf,{onCancel:()=>{editId=null;draw()},extra:h('button',{class:'link',onclick:()=>{editId=null;deleteSpan(s)}},'Delete'),
     onSave:v=>{const old=Object.assign({},s);log.edit(s.id,v);editId=null;persist();showToast('Saved',()=>{log.edit(s.id,{cat:old.cat,start:old.start,end:old.end});persist();draw()});draw()}});
 }
+let logDay=null,blocksOpen=false;
+const svgEl=(tag,attrs,...kids)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs||{})e.setAttribute(k,attrs[k]);kids.forEach(c=>c&&e.append(c));return e};
+const dot=c=>h('i',{class:'dot',style:'background:'+c});
+const shortDay=k=>longDate(fk(k)).split(' ').slice(0,1)[0].slice(0,3);
+function heroCard(stack,prev,today,col,names){
+  const tot=stack.reduce((a,d)=>a+d.total,0),ptot=prev.reduce((a,d)=>a+d.total,0),diff=tot-ptot;
+  const sel=stack.find(d=>d.day===logDay)||(stack[stack.length-1].total>0?stack[stack.length-1]:[...stack].reverse().find(d=>d.total>0)||stack[stack.length-1]),max=Math.max(...stack.map(d=>d.total),1);
+  const rows=Object.keys(sel.cats).map(c=>({c,h:sel.cats[c]})).filter(x=>x.h>0.0083).sort((a,b)=>b.h-a.h);
+  const cols=stack.map(d=>{
+    const segs=Object.keys(d.cats).filter(c=>d.cats[c]>0.0083).sort((a,b)=>d.cats[b]-d.cats[a]).map(c=>h('i',{style:'height:'+Math.max(3,d.cats[c]/max*100)+'%;background:'+(col[c]||'#9aa0a6')}));
+    return h('button',{class:'dcol'+(d.day===sel.day?' on':''),'aria-pressed':String(d.day===sel.day),'aria-label':dayName(d.day,today)+', '+dur(d.total),onclick:()=>{logDay=d.day;draw()}},
+      h('span',{class:'bars'},segs),h('span',{class:'dl'+(d.day===today?' today':'')},shortDay(d.day)))});
+  return h('section',{class:'glass'},h('h2',{class:'lab'},'Last 7 days'),
+    h('div',{class:'big'},dur(tot)),
+    h('div',{class:'sub'},ptot>0&&Math.abs(diff)>=0.5?dur(Math.abs(diff))+(diff>0?' more':' less')+' than the week before':'logged'),
+    h('div',{class:'stack',role:'group','aria-label':'Hours per day, tap a day for details'},cols),
+    h('div',{class:'pick'},h('div',{class:'ph'},h('span',null,dayName(sel.day,today)),h('span',null,dur(sel.total))),
+      rows.length?rows.slice(0,4).map(r=>h('div',{class:'pr'},dot(col[r.c]||'#9aa0a6'),h('span',null,names[r.c]||'Other'),h('span',{class:'t'},dur(r.h)))):h('div',{class:'sub'},'Nothing logged')));
+}
+function whereCard(stack,col,names){
+  const list=catTotals(stack),max=Math.max(...list.map(x=>x.h),1e-9);if(!list.length)return null;
+  return h('section',{class:'glass'},h('h2',{class:'lab'},'Where it went'),
+    list.slice(0,8).map(x=>h('div',{class:'wrow'},h('div',{class:'wt'},h('span',{class:'wn'},dot(col[x.cat]||'#9aa0a6'),names[x.cat]||'Other'),h('span',{class:'t'},dur(x.h))),
+      h('div',{class:'wbar'},h('i',{style:'width:'+Math.max(2,x.h/max*100)+'%;background:'+(col[x.cat]||'#9aa0a6')})))),
+    list.length>8?h('div',{class:'sub'},'+ '+(list.length-8)+' more'):null);
+}
+function trendCard(tr,today){
+  const pts=tr.filter(p=>p.has);if(pts.length<7)return null;
+  const W=320,Hh=96,L=6,R=310,T=8,B=84,max=Math.max(...tr.map(p=>Math.max(p.h,p.avg)),1),x=i=>L+(R-L)*i/(tr.length-1),y=v=>B-(B-T)*v/max;
+  const first=tr.findIndex(p=>p.has),line=tr.map((p,i)=>i<first?null:(x(i).toFixed(1)+','+y(p.avg).toFixed(1))).filter(Boolean),last=tr.length-1;
+  const area='M'+line[0]+' L'+line.join(' L')+' L'+x(last).toFixed(1)+','+B+' L'+x(first).toFixed(1)+','+B+' Z';
+  const cur=tr[last].avg,old=tr[0].has?tr[0].avg:null,d=old==null?null:cur-old;
+  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+Hh,class:'trend',role:'img','aria-label':'Daily hours over four weeks with a 7-day average. Now '+dur(cur)+' a day on average.'},
+    svgEl('defs',null,(()=>{const g=svgEl('linearGradient',{id:'tg',x1:'0',y1:'0',x2:'0',y2:'1'});g.append(svgEl('stop',{offset:'0','stop-color':'#257de0','stop-opacity':'.22'}),svgEl('stop',{offset:'1','stop-color':'#257de0','stop-opacity':'0'}));return g})()),
+    ...tr.map((p,i)=>p.has&&p.h>0?svgEl('rect',{x:(x(i)-2).toFixed(1),y:y(p.h).toFixed(1),width:'4',height:Math.max(1,B-y(p.h)).toFixed(1),rx:'2',fill:'rgba(17,17,17,.10)'}):null),
+    svgEl('path',{d:area,fill:'url(#tg)'}),svgEl('polyline',{points:line.join(' '),fill:'none',stroke:'#257de0','stroke-width':'2','stroke-linejoin':'round','stroke-linecap':'round'}),
+    svgEl('line',{x1:L,x2:R,y1:B,y2:B,stroke:'rgba(17,17,17,.12)','stroke-width':'1'}),
+    svgEl('circle',{cx:x(last).toFixed(1),cy:y(cur).toFixed(1),r:'4.5',fill:'#fff',stroke:'#257de0','stroke-width':'2'}));
+  return h('section',{class:'glass'},h('h2',{class:'lab'},'Last 4 weeks'),h('div',{class:'big'},dur(cur)),
+    h('div',{class:'sub'},'a day on average (last 7 days)'+(d!=null&&Math.abs(d)>=0.25?' · '+(d>0?'up ':'down ')+dur(Math.abs(d))+' from 4 weeks ago':'')),
+    svg,h('div',{class:'axis'},h('span',null,longDate(fk(tr[first].day)).split(' ').slice(1).join(' ')),h('span',null,'Today')));
+}
+function rhythmCard(grid,today){
+  const tot=Array(24).fill(0);grid.forEach(r=>r.min.forEach((m,i)=>{tot[i]+=m}));const all=tot.reduce((a,b)=>a+b,0);if(all<120)return null;
+  let pk=0;for(let i=1;i<24;i++)if(tot[i]>tot[pk])pk=i;const p2=n=>(n<10?'0':'')+n;
+  return h('section',{class:'glass'},h('h2',{class:'lab'},'When you work'),h('div',{class:'big'},p2(pk)+':00'),h('div',{class:'sub'},'is your busiest hour this week'),
+    h('div',{class:'heat',role:'img','aria-label':'Which hours of the day you worked, last 7 days. Busiest hour '+p2(pk)+':00.'},
+      grid.map(r=>h('div',{class:'hr'},h('span',{class:'hl'+(r.day===today?' today':'')},shortDay(r.day)),h('div',{class:'cells'},r.min.map(m=>h('i',{style:m>0?'background:rgba(37,125,224,'+(0.14+0.8*Math.min(1,m/60)).toFixed(2)+')':''})))))),
+    h('div',{class:'hr'},h('span',{class:'hl'}),h('div',{class:'hax'},['0','6','12','18'].map((t,i)=>h('span',{style:'grid-column:'+(i*6+1)},t)))));
+}
 function logView(now,today){
   const names=catNames(log),nameOf=id=>names[id]||'Other',cs=cats();
   const since=fk(addk(today,-6)).getTime();
   const spans=log.live('span').filter(s=>s.start>=since&&s.end>s.start&&s.start<=now).sort((a,b)=>b.start-a.start).slice(0,80);
   const file=h('input',{type:'file',accept:'.ics,text/calendar',style:'display:none',onchange:e=>{importFile(e.target.files[0]);e.target.value=''}});
   const days=[];spans.forEach(s=>{const k=key(new Date(s.start));let d=days[days.length-1];if(!d||d.k!==k)days.push(d={k,list:[],tot:0});d.list.push(s);d.tot+=Math.min(s.end,now)-s.start});
-  return h('div',null,h('h1',{class:'date'},'Recent'),
+  const s14=dayStack(log,today,now,14),stack=s14.slice(7),prev=s14.slice(0,7);
+  const used=new Set();s14.forEach(d=>Object.keys(d.cats).forEach(c=>used.add(c)));
+  const col=colorMap(cs,[...used]),any=stack.some(d=>d.total>0);
+  const blocks=h('details',{class:'blocks',open:blocksOpen||!!editId,ontoggle:e=>{blocksOpen=e.target.open}},h('summary',null,'Edit blocks',h('span',{class:'t'},' · tap one to change it')),
     days.length?days.map(d=>h('section',null,h('h2',{class:'lab day'},h('span',null,dayName(d.k,today)),h('span',null,dur(d.tot/36e5))),
       d.list.map(s=>s.id===editId?editRow(s,cs,nameOf):h('button',{class:'logrow tap','aria-label':'Change '+nameOf(s.cat)+' '+hhmm(s.start),onclick:()=>{editId=s.id;draw()}},
-        h('span',null,h('span',{class:'n'},nameOf(s.cat)),s.src==='helper'?h('span',{class:'t'},' · from your Mac'):null),
-        h('span',{class:'t'},hhmm(s.start)+'–'+hhmm(Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/36e5))))))
-      :h('div',{class:'empty'},'Nothing logged in the last 7 days.'),
-    h('div',{class:'sub',style:'margin-top:16px'},'Tap a row to change it.'),
-    h('div',{class:'row',style:'margin-top:8px'},file,h('button',{class:'link',onclick:()=>file.click()},'Find time in a calendar file (.ics)')));
+        h('span',null,dot(col[s.cat]||'#9aa0a6'),h('span',{class:'n'},nameOf(s.cat)),s.src==='helper'?h('span',{class:'t'},' · from your Mac'):null),
+        h('span',{class:'t'},hhmm(s.start)+'–'+hhmm(Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/36e5)))))):h('div',{class:'empty'},'Nothing logged in the last 7 days.'));
+  return h('div',{class:'dash'},h('h1',{class:'date'},'Log'),
+    any?[heroCard(stack,prev,today,col,names),whereCard(stack,col,names),trendCard(trend(log,today,now,28),today),rhythmCard(hourGrid(log,today,now,7),today)]
+       :h('section',{class:'glass'},h('div',{class:'big'},'Nothing yet'),h('div',{class:'sub'},'Start the timer or type something like "dev 2h" on Today. Charts appear here.')),
+    h('section',{class:'glass'},blocks),
+    h('div',{class:'row',style:'margin-top:14px'},file,h('button',{class:'link',onclick:()=>file.click()},'Find time in a calendar file (.ics)')));
 }
 function numInput(val,{min=0,max=100,step=.5,label,onchange}){
   const i=h('input',{type:'number',inputmode:'decimal',min:String(min),max:String(max),step:String(step),value:String(val),'aria-label':label,style:'width:84px;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px'});

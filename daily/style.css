@@ -66,3 +66,33 @@ button.logrow.tap:hover{background:var(--soft,#f6f6f6)}
 .ago .chips{margin:8px 0}
 .logrow.edit select{flex:1 1 100%}
 .noticed{margin:14px 0 0;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:15px;line-height:1.4}
+
+/* Log dashboard: soft glass cards over a faint colour wash (only on this screen) */
+.dash{position:relative}
+.dash::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(60% 40% at 10% 0%,rgba(37,125,224,.13),transparent 70%),radial-gradient(50% 35% at 100% 28%,rgba(106,76,226,.10),transparent 70%),radial-gradient(60% 40% at 0% 85%,rgba(0,184,148,.09),transparent 70%)}
+.glass{margin-top:14px;padding:16px;border-radius:20px;background:rgba(255,255,255,.88);border:1px solid rgba(255,255,255,.9);box-shadow:0 1px 2px rgba(16,24,40,.05),0 10px 28px rgba(16,24,40,.07)}
+@supports((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:rgba(255,255,255,.6);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}}
+.glass .lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.big{font-size:34px;font-weight:700;letter-spacing:-.5px;line-height:1.1;margin-top:6px;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;flex:none}
+.stack{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;height:170px;margin-top:14px}
+.dcol{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;background:none;border:0;border-radius:12px;padding:6px 2px 4px;cursor:pointer;min-height:44px}
+.dcol.on{background:rgba(17,17,17,.05)}
+.bars{flex:1;display:flex;flex-direction:column-reverse;gap:2px;width:60%;max-width:26px;margin:0 auto}
+.bars i{display:block;border-radius:4px;flex:none}
+.dl{font-size:11px;color:var(--mut);text-align:center}.dl.today{color:var(--ink);font-weight:700}
+.pick{margin-top:10px;padding-top:10px;border-top:1px solid rgba(17,17,17,.08)}
+.ph{display:flex;justify-content:space-between;font-weight:600}
+.pr{display:flex;align-items:center;font-size:15px;padding:4px 0}.pr .t{margin-left:auto}
+.wrow{margin-top:12px}.wt{display:flex;justify-content:space-between;align-items:center;font-size:15px}.wn{display:flex;align-items:center;font-weight:500}
+.wbar{height:8px;border-radius:4px;background:rgba(17,17,17,.06);margin-top:6px;overflow:hidden}.wbar i{display:block;height:100%;border-radius:4px}
+.trend{width:100%;height:auto;margin-top:10px;display:block}
+.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:4px}
+.heat{margin-top:12px}.hr{display:flex;align-items:center;gap:8px;margin-top:3px}
+.hl{width:26px;font-size:11px;color:var(--mut)}.hl.today{color:var(--ink);font-weight:700}
+.cells{flex:1;display:grid;grid-template-columns:repeat(24,1fr);gap:2px}.cells i{display:block;height:15px;border-radius:3px;background:rgba(17,17,17,.05)}
+.hax{flex:1;display:grid;grid-template-columns:repeat(24,1fr);gap:2px;font-size:11px;color:var(--mut)}.hax span{white-space:nowrap}
+.blocks summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}.blocks summary .t{font-weight:400;margin-left:2px}
+.blocks[open] summary{margin-bottom:6px}
+button.logrow.tap{align-items:center}
+.dl,.hl,.axis,.hax,.glass .lab{color:#52525b}.dl.today,.hl.today{color:var(--ink)}

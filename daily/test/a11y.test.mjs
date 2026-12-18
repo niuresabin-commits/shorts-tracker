@@ -18,7 +18,7 @@ test('every screen: names, tap targets, contrast, headings',async()=>{
         const name=e=>(e.getAttribute('aria-label')||e.textContent||e.getAttribute('placeholder')||'').trim();
         const parse=s=>{const m=s.match(/[\d.]+/g).map(Number);return m.slice(0,3)};
         const lumv=c=>{const [r,g,b]=c.map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*r+.7152*g+.0722*b};
-        const bgOf=e=>{for(let x=e;x;x=x.parentElement){const c=getComputedStyle(x).backgroundColor;if(c&&!/rgba\(0, 0, 0, 0\)|transparent/.test(c))return parse(c)}return[255,255,255]};
+        const bgOf=e=>{for(let x=e;x;x=x.parentElement){const c=getComputedStyle(x).backgroundColor;if(c&&!/rgba\(0, 0, 0, 0\)|transparent/.test(c)){const m=c.match(/[\d.]+/g).map(Number),a=m.length>3?m[3]:1;return m.slice(0,3).map(v=>v*a+255*(1-a))}}return[255,255,255]};   /* translucent backgrounds are judged over white */
         document.querySelectorAll('#app button,#app select,#app input,#app a').forEach(e=>{
           if(e.type==='file')return;const r=e.getBoundingClientRect();if(!r.width)return;
           if(!name(e))out.noName.push(e.outerHTML.slice(0,80));
