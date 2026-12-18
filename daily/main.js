@@ -32,7 +32,10 @@ function h(tag,attrs,...kids){
   return e;
 }
 
-function persist(){clearTimeout(saveTimer);saveTimer=setTimeout(flush,250);syncSoon()}
+/* what the app noticed is worked out at most once a minute or after a change (it reads the whole history) */
+let logRev=0,noteMemo=null;
+function noticedNow(today,now){const k=today+'|'+logRev+'|'+log.m.size+'|'+Math.floor(now/60000);if(noteMemo&&noteMemo.k===k)return noteMemo.v;let v=[];try{v=noticed(log,today,now)}catch(e){}noteMemo={k,v};return v}
+function persist(){logRev++;clearTimeout(saveTimer);saveTimer=setTimeout(flush,250);syncSoon()}
 function flush(){clearTimeout(saveTimer);
   /* merge what other tabs saved before writing, so two open tabs never overwrite each other */
   try{log.merge(loadLog(ls))}catch(e){}
@@ -259,6 +262,7 @@ function todayView(now,today){
   const next=plan.focus.length?plan.goals.find(g=>g.id===plan.focus[0]):null;
   return h('div',null,header(now,today,plan,st,cs),statusBlock(plan,st),
     next&&!plan.floor.paused?h('div',{class:'sub'},'Next: '+next.n+(next.kind==='time'?' · '+dur(next.todayLeft):'')):null,
+    (()=>{const n=noticedNow(today,now);return n.length?h('p',{class:'noticed'},n[0].text):null})(),
     linkAsk(),suggestBlock(now),
     h('section',null,timerBlock(now)),
     h('section',null,h('h2',{class:'lab'},'This week'),plan.goals.map(g=>goalRow(g,today))));
