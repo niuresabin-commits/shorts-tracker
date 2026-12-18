@@ -141,3 +141,9 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - Two new kinds of "noticed", both kind and factual, both silent unless the difference is real: "This week so far: Xh, Yh ahead of / behind the same point last week" (only if 30 min or more apart, counts the running timer) and "Yesterday (Xh) was your best <weekday> in N weeks" (needs 3+ earlier same weekdays; rest/sick days never count).
 - Today now shows the single most useful thing noticed, in one soft box. Worked out at most once a minute or after a change (it reads the whole history: ~40 ms on a laptop for 2 years of data).
 - Lock: no-referrer (the page address is never sent along with sync requests); removed an unused import. Tests: 123 passing in 4 time zones.
+
+## Accuracy: reading time counts + end-of-day check (18 Dec) — owner chose options 1 and 4
+- Helper: "away" now means 5+ minutes without touching anything (was 2), so reading/thinking pauses stay inside the block. Applied to dt-export.sh and dt-apps.sh; copied to the Mac (checksums match the tested files). Test added (4 min reading stays, 7 min away splits).
+- App: "Check what your Mac added" card on Today (today after 17:00, otherwise yesterday): total, number of blocks, the times; "Looks right" (one tap, undoable, remembered per day) or "Change something" (opens the Log where each block can be fixed). Shows once per day, only when the Mac actually added time.
+- Computer reconnect note: after the cloud worker restarted I re-attached only the Downloads folder (owner-approved prompt).
+- Tests: 125 passing in 4 time zones.

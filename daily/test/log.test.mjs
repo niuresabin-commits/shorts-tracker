@@ -66,3 +66,21 @@ test('regression: timer twice in a row and gym visit toggled twice both work in 
     assert.deepEqual(errs,[]);await ctx.close();
   }finally{await b.close();srv.close&&srv.close()}
 });
+test('end-of-day check: shown once for time the Mac added, one tap to confirm, undoable; Change opens the Log',async()=>{
+  const srv=await serve(REPO),b=await pw.chromium.launch();
+  try{
+    const ctx=await b.newContext({timezoneId:'UTC',serviceWorkers:'block',viewport:{width:390,height:844}});const p=await ctx.newPage();
+    const errs=[];p.on('pageerror',e=>errs.push(e.message));
+    await p.clock.install({time:new Date('2026-12-16T18:00:00Z')});await p.goto(srv.url+'daily/index.html');await p.waitForSelector('.status');
+    assert.doesNotMatch(await txt(p),/Check what your Mac added/,'nothing to check yet');
+    await p.evaluate(()=>{const L=window.__dt.log,d=Date.parse('2026-12-16T00:00:00Z');
+      L.add({id:'h1',kind:'span',ts:1,rev:1,cat:'a:dev',start:d+9*36e5,end:d+10.5*36e5,src:'helper'});L.add({id:'h2',kind:'span',ts:1,rev:1,cat:'a:dev',start:d+13*36e5,end:d+14*36e5,src:'helper'});window.__dt.flush();window.__dt.draw()});
+    let t=await txt(p);assert.match(t,/Check what your Mac added/);assert.match(t,/Today · 2h 30m/);assert.match(t,/2 blocks/);
+    await p.click('button:has-text("Looks right")');assert.doesNotMatch(await txt(p),/Check what your Mac added/);
+    await p.click('.toast button');assert.match(await txt(p),/Check what your Mac added/,'undo brings it back');
+    await p.click('button:has-text("Change something")');assert.match(await txt(p),/Recent/);assert.match(await txt(p),/from your Mac/);
+    await p.click('nav >> text=Today');await p.click('button:has-text("Looks right")');await p.reload();await p.waitForSelector('.status');
+    assert.doesNotMatch(await txt(p),/Check what your Mac added/,'stays confirmed after reload');
+    assert.deepEqual(errs,[]);await ctx.close();
+  }finally{await b.close();srv.close&&srv.close()}
+});

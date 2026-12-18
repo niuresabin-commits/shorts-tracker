@@ -16,7 +16,7 @@ function stamp(t,   z,y,era,doe,yoe,doy,mp,d,m,s){          # epoch -> 20261216T
 }
 function emit(){ if(area=="" || end-start<MIN) return; if(end>now-GAP) return;   # still-growing block: wait until it is closed
   print "BEGIN:VEVENT\r"; print "UID:dt-" start "-" area "\r"; print "DTSTART:" stamp(start) "\r"; print "DTEND:" stamp(end) "\r"; print "SUMMARY:" word[area] "\r"; print "END:VEVENT\r" }
-BEGIN{ IDLE=120; GAP=180; MIN=600
+BEGIN{ IDLE=300; GAP=180; MIN=600
   word["dev"]="Coding"; word["study"]="Study"; word["content"]="Editing"; word["work"]="Outreach"; word["gym"]="Gym"
   while((getline line < conf)>0){ if(line ~ /^[ \t]*#/ || line !~ /=/) continue; i=index(line,"="); k=substr(line,1,i-1); v=substr(line,i+1)
     gsub(/^[ \t]+|[ \t\r]+$/,"",k); gsub(/^[ \t]+|[ \t\r]+$/,"",v); if(v in word) map[k]=v }

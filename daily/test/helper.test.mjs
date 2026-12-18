@@ -84,3 +84,11 @@ test('blocks that were suggested earlier (picked by hand) are added once auto is
   assert.equal(importICS(log,text,now,{auto:true}).added.length,0);
   assert.equal(log.live('span').filter(x=>x.src==='helper').length,1);
 });
+test('thinking and reading time counts: a pause up to 5 minutes without touching anything stays in the block; 5+ minutes does not',()=>{
+  /* 10 active minutes, then 4 minutes of reading (idle 60..240 s), then 10 active: one block of 24 min */
+  const read=Array.from({length:4},(_,i)=>[T0+(10+i)*60,'Terminal',60*(i+1)]);
+  const a=parseICS(run([...mins('Terminal',0,10),...read,...mins('Terminal',14,10)],LATER));assert.equal(a.events.length,1);assert.equal(a.events[0].end-a.events[0].start,24*60e3);
+  /* 7 minutes away (idle climbs past 300 s) splits the block and the away time is not counted */
+  const away=Array.from({length:7},(_,i)=>[T0+(10+i)*60,'Terminal',60*(i+1)+240]);
+  const b=parseICS(run([...mins('Terminal',0,10),...away,...mins('Terminal',17,12)],LATER));assert.equal(b.events.length,2);assert.equal(b.events[0].end-b.events[0].start,10*60e3);
+});
