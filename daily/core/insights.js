@@ -82,6 +82,29 @@ export function weeklyReview(log,today,now=Date.now()){
   return{from:wk[0],to:wk[6],totalH:total,prevH:prevTotal,kept,activeDays:active.length,goals,hit,best:best&&best.sec>0?{day:best.day,h:best.sec/H}:null,line};
 }
 /* the few things worth saying right now, most useful first, at most 3 */
+/* logged seconds inside [a,b) from finished blocks and the running timer */
+function loggedBetween(log,a,b){
+  let sec=0;const add=(s,e)=>{const lo=Math.max(a,s),hi=Math.min(b,e);if(hi>lo)sec+=(hi-lo)/1000};
+  log.live('span').forEach(x=>{if(typeof x.start==='number'&&typeof x.end==='number')add(x.start,x.end)});
+  log.live('timer').forEach(t=>(t.segs||[]).forEach(g=>{if(Array.isArray(g)&&typeof g[0]==='number')add(g[0],g[1]==null?Math.min(b,g[0]+12*36e5):g[1])}));
+  return sec;
+}
+/* this week so far vs the same moment last week (kind, factual; only when the difference is real) */
+export function weekSoFar(log,today,now=Date.now()){
+  const mon=fk(weekDays(today)[0]).getTime(),wk=7*864e5;
+  const cur=loggedBetween(log,mon,now)/H,prev=loggedBetween(log,mon-wk,now-wk)/H;
+  if(prev<=0||Math.abs(cur-prev)<0.5)return null;
+  return{cur,prev,diff:cur-prev};
+}
+/* yesterday compared with the same weekday in earlier weeks (ordinary days only: rest/sick days do not count) */
+export function yesterdayVsUsual(hist){
+  const restIds=new Set(hist.cfg.modes.filter(m=>m.paused).map(m=>m.id)),days=hist.days;if(!days.length)return null;
+  const y=days[days.length-1];if(restIds.has(y.mode)||y.sec<=0)return null;
+  const same=days.slice(0,-1).filter(d=>d.dow===y.dow&&!restIds.has(d.mode)).slice(-8);
+  if(same.length<3)return null;
+  const best=Math.max(...same.map(d=>d.sec));
+  return y.sec>best?{name:DOW[y.dow],h:y.sec/H,weeks:same.length}:null;
+}
 export function noticed(log,today,now=Date.now()){
   const hist=history(log,today,now),names={};hist.cfg.goals.forEach(g=>{names[g.area]=g.n});
   const items=[];
@@ -90,6 +113,10 @@ export function noticed(log,today,now=Date.now()){
     if(g.kind==='time'&&g.state!=='done'&&g.state!=='off'&&g.state!=='missed'&&g.leftDays>0&&g.target>0&&g.forecast<0.85*g.target&&g.done>0)
       items.push({id:'pace:'+g.id,w:3,text:g.n+': at this pace the week ends near '+dur(g.forecast)+' of '+dur(g.target)+'.'});
   });
+  const y=yesterdayVsUsual(hist);
+  if(y)items.push({id:'best-yday',w:2.5,good:true,text:'Yesterday ('+dur(y.h)+') was your best '+y.name+' in '+y.weeks+' weeks.'});
+  const ws=weekSoFar(log,today,now);
+  if(ws)items.push({id:'week-so-far',w:ws.diff>0?2.4:2.2,good:ws.diff>0,text:'This week so far: '+dur(ws.cur)+', '+dur(Math.abs(ws.diff))+(ws.diff>0?' ahead of':' behind')+' the same point last week.'});
   quiet(hist,today,now).slice(0,2).forEach(q=>items.push({id:'quiet:'+q.goal,w:2,text:'No '+q.name+' for '+q.days+' ordinary days.'}));
   const wp=weekdayPattern(hist);
   if(wp&&!wp.steady)items.push({id:'weekday',w:1,text:wp.best.name+'s are your strongest day (about '+dur(wp.best.h)+'); '+wp.worst.name+'s about '+dur(wp.worst.h)+'. Based on '+wp.n+' ordinary days.'});

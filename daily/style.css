@@ -65,3 +65,4 @@ button.logrow.tap:hover{background:var(--soft,#f6f6f6)}
 .ago{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 .ago .chips{margin:8px 0}
 .logrow.edit select{flex:1 1 100%}
+.noticed{margin:14px 0 0;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:15px;line-height:1.4}

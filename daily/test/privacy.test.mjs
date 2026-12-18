@@ -30,5 +30,5 @@ test('no tracking, no cookies, no analytics words',()=>{
 test('the page itself forbids talking to anything but this site and the owner\'s sync server (Content Security Policy)',()=>{
   const html=src.find(([f])=>f==='index.html')[1],m=html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/);assert.ok(m,'CSP present');
   const csp=m[1];assert.match(csp,/default-src 'self'/);assert.match(csp,/script-src 'self';/);assert.match(csp,/connect-src 'self' https:\/\/jokqpfnopuqnudgvnybh\.supabase\.co;/);
-  assert.match(csp,/object-src 'none'/);assert.match(csp,/frame-src 'none'/);assert.doesNotMatch(csp,/unsafe-eval|\*/);
+  assert.match(csp,/object-src 'none'/);assert.match(html,/<meta name="referrer" content="no-referrer">/);assert.match(csp,/frame-src 'none'/);assert.doesNotMatch(csp,/unsafe-eval|\*/);
 });

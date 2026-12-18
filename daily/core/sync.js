@@ -2,7 +2,6 @@
    plus a plain random salt and one scrambled check row. The server cannot read, count or search your events.
    Each device merges what it pulls into its own log (union by id, same rules as everywhere), then pushes the merged shard back.
    A write only succeeds if nobody else wrote in between (compare-and-set on a version number); otherwise we pull and merge again. */
-import {mergeInto} from './events.js';
 import {deriveKey,newSalt,seal,open} from './crypto.js';
 export const SHARDS=16,SALT_ROW='salt',CHECK_ROW='check';
 const shardOf=id=>{let h=2166136261;for(let i=0;i<id.length;i++){h^=id.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return h%SHARDS};

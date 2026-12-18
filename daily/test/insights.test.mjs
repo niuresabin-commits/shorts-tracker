@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {Log,ev} from '../core/events.js';
 import {ensureCats} from '../core/cats.js';
 import {setMode} from '../core/config.js';
-import {history,weekdayPattern,nextDayEffects,quiet,weeklyReview,noticed,pearson} from '../core/insights.js';
+import {history,weekdayPattern,nextDayEffects,quiet,weeklyReview,noticed,pearson,weekSoFar,yesterdayVsUsual} from '../core/insights.js';
 import {addk,key} from '../core/derive.js';
 const at=(k,h=9)=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d,h,0,0,0).getTime()};
 function mk(){const log=new Log();ensureCats(log,1);return log}
@@ -66,4 +66,21 @@ test('noticed: kind wording, at most 3, never throws on empty or odd data',()=>{
   const n=noticed(log,TODAY,NOW);assert.ok(n.length<=3);n.forEach(x=>{assert.ok(x.text.length>10);assert.doesNotMatch(x.text,/fail|lazy|bad|should/i)});
   assert.ok(n.some(x=>x.id==='quiet:gym'),JSON.stringify(n));
   const odd=new Log([{id:'x',kind:'span',ts:1,rev:1,cat:'zz',start:NaN,end:5}]);assert.doesNotThrow(()=>noticed(odd,TODAY,NOW));
+});
+test('week so far vs the same moment last week: only real differences, kind wording',()=>{
+  const log=mk();
+  /* last week Mon+Tue 2h each, plus Wed 9:00-17:00 (only 9-15 counts: same moment) */
+  add(log,back(9),'dev',2);add(log,back(8),'dev',2);add(log,back(7),'dev',8);
+  add(log,back(2),'dev',3);add(log,back(1),'dev',3);
+  let w=weekSoFar(log,TODAY,NOW);assert.ok(w);assert.equal(Math.round(w.prev*10)/10,10);assert.equal(w.cur,6);assert.ok(w.diff<0);
+  assert.ok(noticed(log,TODAY,NOW).some(x=>/4h behind the same point last week/.test(x.text)));
+  add(log,TODAY,'dev',4.2);w=weekSoFar(log,TODAY,NOW);assert.equal(w,null,'a difference under 30 minutes says nothing');
+  assert.equal(weekSoFar(mk(),TODAY,NOW),null,'nothing last week: says nothing');
+});
+test('yesterday vs the same weekday: only a real best, with enough weeks, never a rest day',()=>{
+  const log=mk();[8,15,22,29].forEach(n=>add(log,back(n),'dev',2));
+  add(log,back(1),'dev',3);let y=yesterdayVsUsual(history(log,TODAY,NOW));assert.ok(y);assert.equal(y.name,'Tuesday');assert.equal(y.weeks,4);
+  assert.ok(noticed(log,TODAY,NOW).some(x=>/Yesterday \(3h\) was your best Tuesday in 4 weeks/.test(x.text)));
+  setMode(log,back(1),'rest');assert.equal(yesterdayVsUsual(history(log,TODAY,NOW)),null);
+  const l2=mk();[8,15].forEach(n=>add(l2,back(n),'dev',2));add(l2,back(1),'dev',3);assert.equal(yesterdayVsUsual(history(l2,TODAY,NOW)),null,'2 weeks is too few');
 });

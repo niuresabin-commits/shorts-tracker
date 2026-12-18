@@ -136,3 +136,8 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - Cause: every round read all 16 parts one after another (16+ round trips to the server in Ireland), changes waited 15 s before going up, and the other device only looked for news when reopened or every 5 min.
 - Now: one tiny request asks for the version of every part; only parts that changed are downloaded (one request for all of them); only parts with something new are uploaded, in parallel. Nothing new = ONE small request. Changes go up ~2 s after you make them (and right away when you leave the app); an open app checks for news every 20 s and when the connection comes back. "Sync now" still does a full check as a safety net.
 - Tests: quick-path unit tests (one request when idle, one shard moved per change, deletes, 3 devices writing at once with caches, wiped server refilled) + the two-browser test now syncs with no buttons. 121 passing in 4 time zones; two-browser test 3/3 under load.
+
+## Day 4 (18 Dec) — it talks back; tighter lock
+- Two new kinds of "noticed", both kind and factual, both silent unless the difference is real: "This week so far: Xh, Yh ahead of / behind the same point last week" (only if 30 min or more apart, counts the running timer) and "Yesterday (Xh) was your best <weekday> in N weeks" (needs 3+ earlier same weekdays; rest/sick days never count).
+- Today now shows the single most useful thing noticed, in one soft box. Worked out at most once a minute or after a change (it reads the whole history: ~40 ms on a laptop for 2 years of data).
+- Lock: no-referrer (the page address is never sent along with sync requests); removed an unused import. Tests: 123 passing in 4 time zones.
