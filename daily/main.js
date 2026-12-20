@@ -6,7 +6,7 @@ import {getConfig,setMode,dayMode,setConfig} from './core/config.js';
 import {planFor} from './core/plan.js';
 import {streak,consistency} from './core/streak.js';
 import {key,fk,addk,weekDays,secondsByDayArea} from './core/derive.js';
-import {dayStack,catTotals,trend,hourGrid,colorMap} from './core/dash.js';
+import {dayStack,catTotals,trend,hourGrid,rhythm,colorMap} from './core/dash.js';
 import * as T from './core/timer.js';
 import {parseQuick,catsFromLog} from './core/quickadd.js';
 import {ev} from './core/events.js';
@@ -367,11 +367,12 @@ function trendCard(tr,today){
     h('div',{class:'sub'},'a day on average (last 7 days)'+(d!=null&&Math.abs(d)>=0.25?' · '+(d>0?'up ':'down ')+dur(Math.abs(d))+' from 4 weeks ago':'')),
     svg,h('div',{class:'axis'},h('span',null,longDate(fk(tr[first].day)).split(' ').slice(1).join(' ')),h('span',null,'Today')));
 }
-function rhythmCard(grid,today){
-  const tot=Array(24).fill(0);grid.forEach(r=>r.min.forEach((m,i)=>{tot[i]+=m}));const all=tot.reduce((a,b)=>a+b,0);if(all<120)return null;
-  let pk=0;for(let i=1;i<24;i++)if(tot[i]>tot[pk])pk=i;const p2=n=>(n<10?'0':'')+n;
-  return h('section',{class:'glass'},h('h2',{class:'lab'},'When you work'),h('div',{class:'big'},p2(pk)+':00'),h('div',{class:'sub'},'is your busiest hour this week'),
-    h('div',{class:'heat',role:'img','aria-label':'Which hours of the day you worked, last 7 days. Busiest hour '+p2(pk)+':00.'},
+function rhythmCard(grid,rh,today){
+  if(!rh)return null;const p2=n=>(n<10?'0':'')+n,pk=rh.pk,t=n=>p2(n%24)+':00';
+  return h('section',{class:'glass'},h('h2',{class:'lab'},'When you work'),h('div',{class:'big'},t(pk)),
+    h('div',{class:'sub'},'is your busiest hour · you worked in it on '+rh.daysActive+' of the last '+rh.n+' days'),
+    rh.hi-rh.lo>=2?h('div',{class:'sub'},'Most of your time falls between '+t(rh.lo)+' and '+t(rh.hi)+'.'):null,
+    h('div',{class:'heat',role:'img','aria-label':'Which hours of the day you worked, last 7 days. Busiest hour over four weeks: '+t(pk)+'.'},
       grid.map(r=>h('div',{class:'hr'},h('span',{class:'hl'+(r.day===today?' today':'')},shortDay(r.day)),h('div',{class:'cells'},r.min.map(m=>h('i',{style:m>0?'background:rgba(37,125,224,'+(0.14+0.8*Math.min(1,m/60)).toFixed(2)+')':''})))))),
     h('div',{class:'hr'},h('span',{class:'hl'}),h('div',{class:'hax'},['0','6','12','18'].map((t,i)=>h('span',{style:'grid-column:'+(i*6+1)},t)))));
 }
@@ -390,7 +391,7 @@ function logView(now,today){
         h('span',null,dot(col[s.cat]||'#9aa0a6'),h('span',{class:'n'},nameOf(s.cat)),s.src==='helper'?h('span',{class:'t'},' · from your Mac'):null),
         h('span',{class:'t'},hhmm(s.start)+'–'+hhmm(Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/36e5)))))):h('div',{class:'empty'},'Nothing logged in the last 7 days.'));
   return h('div',{class:'dash'},h('h1',{class:'date'},'Log'),
-    any?[heroCard(stack,prev,today,col,names),whereCard(stack,col,names),trendCard(trend(log,today,now,28),today),rhythmCard(hourGrid(log,today,now,7),today)]
+    any?[heroCard(stack,prev,today,col,names),whereCard(stack,col,names),trendCard(trend(log,today,now,28),today),rhythmCard(hourGrid(log,today,now,7),rhythm(log,today,now,28),today)]
        :h('section',{class:'glass'},h('div',{class:'big'},'Nothing yet'),h('div',{class:'sub'},'Start the timer or type something like "dev 2h" on Today. Charts appear here.')),
     h('section',{class:'glass'},blocks),
     h('div',{class:'row',style:'margin-top:14px'},file,h('button',{class:'link',onclick:()=>file.click()},'Find time in a calendar file (.ics)')));
