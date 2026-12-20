@@ -76,8 +76,8 @@ test('missed days reset, sick and rest pause, exam lowers the bar, 15 minutes is
   const l3=mkLog(span(MON,9,.5,'st'));setMode(l3,MON,'exam');assert.equal(streak(l3,TUE,at(TUE,8)).current,1);
   const l4=mkLog(span(MON,9,.25,'dv'));setMode(l4,MON,'out');assert.equal(streak(l4,TUE,at(TUE,8)).current,1,'an "out" day needs only 15 minutes');
 });
-test('time in an area that belongs to no goal ("other") does not count toward the minimum',()=>{
-  const log=mkLog(span(MON,9,3,'ot'));assert.equal(streak(log,TUE,at(TUE,8)).current,0);
+test('time in an area that belongs to no goal ("other") still counts toward the minimum (changed 20 Dec: "research" was ignored)',()=>{
+  const log=mkLog(span(MON,9,3,'ot'));assert.equal(streak(log,TUE,at(TUE,8)).current,1);
 });
 test('property: more recorded time or more pauses never lowers the streak',()=>{
   for(let seed=1;seed<=60;seed++){
@@ -94,4 +94,11 @@ test('consistency is smooth: one miss dents it, it never snaps to zero, no data 
   const miss=new Log(log.toJSON());miss.remove(miss.live('span').find(e=>e.start===at('2026-12-18',9)).id);const dent=consistency(miss,SUN,at(SUN,22));
   assert.ok(dent<full&&dent>full-12,'one miss is a small dent: '+full+' -> '+dent);
   const paused=new Log(log.toJSON());setMode(paused,'2026-12-18','sick');paused.remove(paused.live('span').find(e=>e.start===at('2026-12-18',9)).id);assert.equal(consistency(paused,SUN,at(SUN,22)),full,'a sick day is ignored, not a miss');
+});
+test('time in a category with no goal (e.g. "research") still counts toward the day and the streak',async()=>{
+  const {Log,ev}=await import('../core/events.js'),{planFor}=await import('../core/plan.js'),{setCats}=await import('../core/cats.js');
+  const log=new Log(),now=Date.parse('2026-12-20T13:00:00Z');
+  setCats(log,[{id:'a:dev',n:'Development',area:'dev'},{id:'u:r',n:'research',area:'other'}]);
+  log.add(ev('span',{cat:'u:r',start:now-6900e3,end:now,src:'timer'},now));
+  const p=planFor(log,'2026-12-20',now);assert.ok(p.floor.doneH>1.9,'counted '+p.floor.doneH);assert.equal(p.floor.met,true);
 });
