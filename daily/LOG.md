@@ -158,3 +158,6 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - Bug hunt: new final.test.mjs (sync at real size: 2500+ events, fresh device ends identical, idle check = 1 request; every screen at 320/390/768/1280 on 2 years of data; monkey test on imported history). Extended monkey seeds 4-9 (Sydney) and 21-23 (New York): all pass. Full suite: 135/135 pass in UTC, London, New York and Sydney.
 - Privacy check written up in HANDOFF.md section 3: zero requests with sync off, only the owner's Supabase with sync on (CSP), server holds encrypted blobs only, passphrase never stored, key non-extractable and deleted on sync off, sp5 never written, old files unchanged since 20 Nov, helper records app name + idle only.
 - HANDOFF.md: how to use it, if something breaks, privacy check, switch-over plan. Merge to main still waits for the owner's go-ahead.
+
+## Polish (20 Dec)
+- Settings: the "New category" box was squeezed to "New catego" on phones; it now has its own full-width line. Full suite 135/135 in 4 time zones.

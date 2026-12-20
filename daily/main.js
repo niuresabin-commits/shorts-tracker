@@ -414,7 +414,7 @@ function settingsView(){
   const saveGoal=(id,v)=>change(()=>setConfig(log,Object.assign({},cfg,{goals:cfg.goals.map(g=>g.id===id?Object.assign({},g,{weekly:v}):g)})));
   const saveFloor=(id,v)=>change(()=>setConfig(log,Object.assign({},cfg,{modes:cfg.modes.map(m=>m.id===id?Object.assign({},m,{floorH:v}):m)})));
   const saveCat=(id,patch)=>{const r=setCats(log,cs.map(c=>c.id===id?Object.assign({},c,patch):c));if(!r.ok)showToast(r.error);persist();draw()};
-  const newName=h('input',{type:'text',maxlength:'30',placeholder:'New category','aria-label':'New category name',style:'flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px'});
+  const newName=h('input',{type:'text',maxlength:'30',placeholder:'New category','aria-label':'New category name',style:'min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px'});
   const newArea=h('select',{class:'pill','aria-label':'Area for the new category'},AREAS.map(a=>h('option',{value:a.id},a.n)));
   const addCat=()=>{const n=newName.value.trim();if(!n)return showToast('Type a name first');const r=setCats(log,[...cs,{id:newCatId(log),n,area:newArea.value}]);if(!r.ok)return showToast(r.error);persist();draw()};
   const fileIn=h('input',{type:'file',accept:'.json,application/json',style:'display:none',onchange:e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>30e6)return showToast('That file is too big');const fr=new FileReader();fr.onload=()=>{const r=restoreBackup(log,String(fr.result));persist();showToast(r.ok?'Restored '+r.added+' new records'+(r.skipped?' ('+r.skipped+' skipped)':''):r.error);draw()};fr.onerror=()=>showToast('Could not read that file');fr.readAsText(f)}});
@@ -427,7 +427,7 @@ function settingsView(){
       nm.addEventListener('change',()=>{const v=nm.value.trim();if(!v){nm.value=c.n;return showToast('A category needs a name')}saveCat(c.id,{n:v})});
       const ar=h('select',{class:'pill','aria-label':'Area of '+c.n,onchange:e=>saveCat(c.id,{area:e.target.value})},AREAS.map(a=>h('option',{value:a.id,selected:a.id===c.area},a.n)));
       return h('div',{class:'logrow',style:'gap:8px'},nm,ar,cs.length>1?h('button',{class:'link',onclick:()=>{const r=setCats(log,cs.filter(x=>x.id!==c.id));if(!r.ok)return showToast(r.error);persist();showToast('Hidden. Your past time keeps its meaning.',()=>{setCats(log,cs);persist();draw()});draw()}},'Hide'):null)}),
-      h('div',{class:'add'},newName,newArea,h('button',{class:'btn alt',onclick:addCat},'Add'))),
+      h('div',{class:'add cat'},newName,newArea,h('button',{class:'btn alt',onclick:addCat},'Add'))),
     syncSection(),
     macSection(),
     h('section',null,h('h2',{class:'lab'},'Streak'),isPaused(meta,log)?h('div',null,h('div',{class:'sub'},'Paused at '+streak(log,key(new Date()),Date.now()).current+' days while you try the new tracker. It neither counts nor breaks. When you are ready, start counting from today.'),
