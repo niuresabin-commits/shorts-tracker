@@ -105,3 +105,12 @@ test('regression: a second timer after finishing or discarding the first really 
   const other=new Log();other.merge(log.all().filter(e=>e.id!=='timer:current'));other.add({id:'timer:current',kind:'timer',del:true,rev:2,ts:now});
   other.merge(log);assert.equal(T.current(other).cat,'c3');
 });
+test('a timer started on one device is not wiped when another device had finished timers before (sync race)',()=>{
+  const t0=Date.parse('2026-12-20T08:00:00Z'),phone=new Log(),mac=new Log();
+  for(let i=0;i<4;i++){T.start(phone,'ed',t0+i*1e4);T.finish(phone,t0+i*1e4+5000)}
+  assert.ok(T.start(mac,'dev',t0+1e6).ok);
+  mac.merge(phone);phone.merge(mac);
+  assert.equal(T.running(mac),true,'still running after the sync');assert.equal(T.running(phone),true,'and the phone sees it');
+  const r=T.finish(mac,t0+1e6+5400e3);assert.equal(r.seconds,5400);
+  phone.merge(mac);assert.equal(T.current(phone),null);assert.equal(T.running(phone),false);
+});

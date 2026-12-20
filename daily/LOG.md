@@ -161,3 +161,6 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 
 ## Polish (20 Dec)
 - Settings: the "New category" box was squeezed to "New catego" on phones; it now has its own full-width line. Full suite 135/135 in 4 time zones.
+
+## Timer fix (20 Dec)
+- Real bug: every timer shared one id ("timer:current"). If another device had finished timers before (a higher revision of that id), sync could silently wipe a newly started timer. Each timer now has its own id. New regression test; 136/136 in 4 time zones.
