@@ -28,6 +28,8 @@ section{margin-top:28px}
 .link{background:none;border:0;color:var(--mut);text-decoration:underline;padding:8px 2px;cursor:pointer;font-size:14px;min-height:36px}
 .add{display:flex;gap:8px;margin-top:14px}
 .add input{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px}
+.add select{min-width:0;flex:1 1 0;text-overflow:ellipsis}
+.add.cat{flex-wrap:wrap}.add.cat input{flex:1 1 100%}
 .err{color:#b00020;font-size:14px;margin-top:6px;min-height:0}
 .goal{padding:12px 0;border-top:1px solid var(--line)}
 .goal:first-of-type{border-top:0}
