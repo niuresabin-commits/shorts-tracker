@@ -164,3 +164,6 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 
 ## Timer fix (20 Dec)
 - Real bug: every timer shared one id ("timer:current"). If another device had finished timers before (a higher revision of that id), sync could silently wipe a newly started timer. Each timer now has its own id. New regression test; 136/136 in 4 time zones.
+
+## "5 minutes" bug (20 Dec)
+- Found from the owner's backup: a timer on a user-made category ("research", area "other") WAS saved (1h 55m) but the day's minimum and the streak only counted areas that have a goal, so Today said "5m to keep the day". All logged time now counts toward the day and the streak. Tested on the owner's real data; 137/137 in 4 time zones.

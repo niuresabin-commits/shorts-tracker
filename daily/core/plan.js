@@ -41,8 +41,8 @@ export function planFor(log,today,now=Date.now()){
     const mustToday=!isTime&&state!=='done'&&weights[idx]>0&&(eff-doneBefore)-doneToday>=leftDays-1e-9&&(eff-doneBefore)>doneToday?true:false;
     return {id:g.id,n:g.n,area:g.area,kind:g.kind,weekly:base,target:eff,done:doneW,doneToday,perDay:perDay.map(x=>x/unit),todayTarget,todayLeft,forecast,state,mustToday,leftDays};
   });
-  const floorAreas=new Set(cfg.goals.map(g=>g.area)),sbd=sba[today]||{};
-  let sec=0;Object.keys(sbd).forEach(a=>{if(floorAreas.has(a))sec+=sbd[a]});
+  const sbd=sba[today]||{};
+  let sec=0;Object.keys(sbd).forEach(a=>{sec+=sbd[a]});   /* all time you logged counts toward the day, whatever its category */
   const floor={needH:mode.floorH,doneH:sec/H,met:sec>=mode.floorH*H-1e-6,paused:mode.paused||frozenDays[idx],frozen:frozenDays[idx]};
   const order={behind:0,ontrack:1,done:2,missed:3,off:4};
   const focus=goals.filter(g=>g.state!=='done'&&g.state!=='off'&&g.todayLeft>1e-9||g.mustToday).sort((a,b)=>(order[a.state]-order[b.state])||(b.todayLeft-a.todayLeft)).map(g=>g.id);
