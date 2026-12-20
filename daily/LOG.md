@@ -167,3 +167,6 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 
 ## "5 minutes" bug (20 Dec)
 - Found from the owner's backup: a timer on a user-made category ("research", area "other") WAS saved (1h 55m) but the day's minimum and the streak only counted areas that have a goal, so Today said "5m to keep the day". All logged time now counts toward the day and the streak. Tested on the owner's real data; 137/137 in 4 time zones.
+
+## Sharper "When you work" (20 Dec)
+- Busiest hour now uses the last 4 weeks (was 1 week), breaks ties by days worked, shows how many of the 28 days you worked in it, and the window holding the middle 80% of your time. The heat grid still shows the last 7 days. 138/138 in 4 time zones.

@@ -40,3 +40,9 @@ test('colours follow the category in the list, never the rank; extra categories 
   assert.equal(m.c0,SLOTS[0]);assert.equal(m.c7,SLOTS[7]);assert.equal(m.c8,NEUTRAL);assert.equal(m.gone,NEUTRAL);
   assert.equal(colorMap(cs.slice(0,3)).c1,m.c1,'dropping categories does not repaint the rest');
 });
+test('rhythm: busiest hour from 4 weeks, days active, and the usual window',async()=>{
+  const {rhythm}=await import('../core/dash.js');
+  const l=mk();for(let i=1;i<=10;i++){const q=new Date(2026,11,16-i),d=q.getFullYear()+'-'+String(q.getMonth()+1).padStart(2,'0')+'-'+String(q.getDate()).padStart(2,'0');span(l,'a:dev',at(d,11),at(d,13));if(i%2)span(l,'a:dev',at(d,16),at(d,17))}
+  const r=rhythm(l,TODAY,at(TODAY,20),28);assert.ok(r);assert.ok(r.pk===11||r.pk===12,'peak '+r.pk);assert.equal(r.daysActive,10);assert.ok(r.lo<=11&&r.hi>=13,r.lo+'-'+r.hi);
+  assert.equal(rhythm(mk(),TODAY,at(TODAY,20),28),null);
+});

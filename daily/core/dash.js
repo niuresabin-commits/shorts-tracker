@@ -33,6 +33,15 @@ export function hourGrid(log,today,now,n=7){
   });
   return rows;
 }
+/* When you work, from the last n days: the busiest clock hour, how many of those days you worked in it, and the window that holds the middle 80% of your time */
+export function rhythm(log,today,now,n=28){
+  const rows=hourGrid(log,today,now,n),tot=Array(24).fill(0),act=Array(24).fill(0);
+  rows.forEach(r=>r.min.forEach((m,i)=>{tot[i]+=m;if(m>=5)act[i]++}));
+  const all=tot.reduce((a,b)=>a+b,0);if(all<120)return null;
+  let pk=0;for(let i=1;i<24;i++)if(tot[i]>tot[pk]||(tot[i]===tot[pk]&&act[i]>act[pk]))pk=i;
+  let c=0,lo=0,hi=23;for(let i=0;i<24;i++){c+=tot[i];if(c>=all*0.1){lo=i;break}}c=0;for(let i=0;i<24;i++){c+=tot[i];if(c>=all*0.9){hi=i;break}}
+  return{pk,daysActive:act[pk],days:rows.filter(r=>r.min.some(m=>m>=5)).length,n,lo,hi:hi+1,all};
+}
 /* colours follow the category, never its rank: the nth category in the user's list always gets the nth colour (8 validated slots; the rest share a neutral) */
 export const SLOTS=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'],NEUTRAL='#9aa0a6';
 export function colorMap(catList,extraIds=[]){
