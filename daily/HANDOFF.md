@@ -18,13 +18,16 @@ Four parts: **how to use it**, **if something breaks**, **privacy check**, **swi
 
 ### Mac helper (automatic coding time)
 - Already installed. Once a minute it notes which app is in front and how long the Mac has been idle. Nothing else is noted.
-- Only the Claude app counts as development. Chrome and websites are not tracked.
+- Only the Claude app counts as development. Chrome and ChatGPT count as **research apps**: time in them joins a coding session when it is within 10 minutes of Claude time. Research with no coding near it is never added by itself: Today asks "What was this?" and you tap what it was. Websites are never tracked.
 - Away for 5 minutes or more = not working. Blocks shorter than 10 minutes are ignored.
 - About every 10 minutes it writes `~/DailyTracker/coding.ics`.
 - **One-time step in Chrome on the Mac:** Settings → Mac helper → **Connect helper file** → choose `DailyTracker/coding.ics` in your home folder.
   - After that, finished blocks from the last 7 days are added by themselves. Nothing is added over time you already logged, and nothing is added while a timer is running. You can undo any of them.
 - **End-of-day check:** after 5 pm, Today shows "Check what your Mac added". Fix anything that is wrong, then tap **Looks right**.
 - To remove the helper, open Terminal and run `sh ~/Downloads/daily-helper/uninstall.sh`. Add ` data` at the end to also delete what it recorded.
+
+### Gym by iPhone
+- Settings → **Gym from your iPhone** has two links to copy into the Shortcuts app (Arrive and Leave). Gym time is then added by itself, with Undo. See `PHONE.md`.
 
 ### Sync between iPhone and Mac
 - Settings → Sync. Sign in, then type your **passphrase** (the same one on every device).

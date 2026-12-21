@@ -38,3 +38,10 @@ shows minutes per app over the last 7 days (lock screen and idle time hidden) so
 
 ## Automatic (no files to pick)
 Every ~10 minutes the helper refreshes one file, `~/DailyTracker/coding.ics` (the folder is made by `install.sh`; delete the folder to stop it). In the app, open **Settings → Mac helper → Connect helper file** and choose that file once. After that the app reads only that file while it is open and adds your coding time by itself: only finished blocks of the last 7 days that overlap nothing you already logged (anything else waits as "Found for you"). Every automatic add can be undone, and a file that is not the helper's is refused. Works in Chrome on a computer; the browser may ask once per visit to allow reading the file.
+
+## Research apps (Chrome, ChatGPT)
+`apps.conf` can mark an app as `support`, e.g. `ChatGPT=support` and `Google Chrome=support`.
+- Time in a support app **within 10 minutes of** time in a counted app (like Claude) joins that coding session.
+- Time in a support app with no coding near it is **never added by itself**. Today asks "What was this?" and you tap Study, Research and so on, or "Not work".
+- The helper still only notes the app's name and idle seconds. It never sees websites, tabs or what you type.
+- Games and every app not listed are never counted.

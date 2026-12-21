@@ -58,7 +58,7 @@ test('storage blocked entirely (private mode): opens, works for the session, no 
   try{
     const init=`Object.defineProperty(window,'localStorage',{get(){throw new DOMException('blocked','SecurityError')}})`;
     const ctx=await b.newContext({serviceWorkers:'block'});const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));await p.addInitScript(init);
-    await p.goto(srv.url+'daily/index.html');await p.waitForTimeout(500);
+    await p.clock.install({time:new Date('2026-12-16T15:00:00Z')});await p.goto(srv.url+'daily/index.html');await p.waitForTimeout(500);
     const t=await p.textContent('#app');assert.match(t,/will not let the app save/);assert.doesNotMatch(t,/went wrong/);
     await p.fill('input[aria-label="Quick add"]','dev 2h');await p.press('input[aria-label="Quick add"]','Enter');assert.match(await p.textContent('#app'),/Day kept/);assert.deepEqual(errs,[]);
     await ctx.close();

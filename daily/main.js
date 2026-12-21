@@ -67,12 +67,20 @@ function doAccept(sg,adjust,o={}){
   if(r.ok){const orig=sg;showToast('Added '+dur((r.span.end-r.span.start)/3600000),()=>{log.remove(r.span.id);log.restore(orig);persist();draw()})}else showToast(r.error);draw()}
 function doDismiss(sg){dismiss(log,sg.id);persist();showToast('Dismissed',()=>{log.restore(sg);persist();draw()});draw()}
 function suggestBlock(now){
-  const list=pending(log,now);if(!list.length)return null;const cs=cats(),nameOf=id=>(cs.find(c=>c.id===id)||{n:'Other'}).n;
-  return h('section',null,h('h2',{class:'lab'},'Found for you'),list.slice(0,3).map(sg=>sg.id===sugEdit?timeEditor(sg,cs,nameOf,{okLabel:'Add',onCancel:()=>{sugEdit=null;draw()},onSave:v=>doAccept(sg,false,v)}):h('div',{class:'goal'},
+  const all=pending(log,now);if(!all.length)return null;const cs=cats(),nameOf=id=>(cs.find(c=>c.id===id)||{n:'Other'}).n;
+  const asks=all.filter(x=>x.ask),list=all.filter(x=>!x.ask);
+  const askCard=sg=>sg.id===sugEdit?timeEditor(Object.assign({},sg,{cat:currentCat()}),cs,nameOf,{okLabel:'Add',onCancel:()=>{sugEdit=null;draw()},onSave:v=>doAccept(sg,false,v)}):h('div',{class:'goal'},
+    h('div',{class:'h'},h('span',{class:'n'},'What was this?'),h('span',{class:'v'},hhmm(sg.start)+'–'+hhmm(sg.end)+' · '+dur((sg.end-sg.start)/3600000))),
+    h('div',{class:'sub'},'Your Mac saw '+(sg.note||'research apps')+' and nothing logged. Tap what it was.'),
+    h('div',{class:'chips',role:'group','aria-label':'What it was'},cs.map(c=>h('button',{class:'chip',onclick:()=>doAccept(sg,false,{cat:c.id})},c.n))),
+    h('div',{class:'row'},h('button',{class:'link',onclick:()=>doDismiss(sg)},'Not work'),h('button',{class:'link',onclick:()=>doAccept(sg,true)},'Change times')));
+  const card=sg=>sg.id===sugEdit?timeEditor(sg,cs,nameOf,{okLabel:'Add',onCancel:()=>{sugEdit=null;draw()},onSave:v=>doAccept(sg,false,v)}):h('div',{class:'goal'},
     h('div',{class:'h'},h('span',{class:'n'},nameOf(sg.cat)),h('span',{class:'v'},hhmm(sg.start)+'–'+hhmm(sg.end)+' · '+dur((sg.end-sg.start)/3600000))),
     h('div',{class:'sub'},(sg.src==='phone'?'From your phone':sg.src==='helper'?'From your Mac':'From your calendar')+(sg.note?' · '+sg.note:'')),
-    h('div',{class:'row'},h('button',{class:'btn',onclick:()=>doAccept(sg,false)},'Add'),h('button',{class:'btn alt',onclick:()=>doAccept(sg,true)},'Change'),h('button',{class:'link',onclick:()=>doDismiss(sg)},'Dismiss')))),
-    list.length>3?h('div',{class:'sub'},(list.length-3)+' more waiting'):null);
+    h('div',{class:'row'},h('button',{class:'btn',onclick:()=>doAccept(sg,false)},'Add'),h('button',{class:'btn alt',onclick:()=>doAccept(sg,true)},'Change'),h('button',{class:'link',onclick:()=>doDismiss(sg)},'Dismiss')));
+  const room=Math.max(0,3-Math.min(2,asks.length));
+  return h('section',null,h('h2',{class:'lab'},'Found for you'),asks.slice(0,2).map(askCard),list.slice(0,room).map(card),
+    (asks.length-Math.min(2,asks.length)+list.length-Math.min(room,list.length))>0?h('div',{class:'sub'},(asks.length-Math.min(2,asks.length)+list.length-Math.min(room,list.length))+' more waiting'):null);
 }
 const autoOn=()=>ui.get('auto')!=='0';
 function announce(r,from){
@@ -172,6 +180,15 @@ async function turnOnSync(create){
 async function turnOffSync(){
   if(!confirm('Turn sync off on this device? Nothing is deleted: this device keeps all its data, and so do your other devices.'))return;
   clearTimeout(syncTimer);await vaultDel('sync-key');setSyncCfg(null);showToast('Sync is off on this device');draw();
+}
+function gymSection(){
+  const base=location.origin+location.pathname.replace(/[^/]*$/,'');
+  const link=(label,q)=>{const u=base+'?s='+q;return h('div',{class:'logrow',style:'gap:8px'},h('div',{style:'flex:1;min-width:0'},h('div',{class:'n'},label),h('div',{class:'sub',style:'word-break:break-all;user-select:all'},u)),
+    h('button',{class:'btn alt',onclick:()=>{try{navigator.clipboard.writeText(u).then(()=>showToast('Copied'),()=>showToast('Press and hold the link to copy it'))}catch(e){showToast('Press and hold the link to copy it')}}},'Copy'))};
+  return h('section',null,h('h2',{class:'lab'},'Gym from your iPhone'),
+    h('div',{class:'sub'},'Your iPhone can notice when you arrive at and leave the gym, and the gym time is then added by itself (with Undo). The links below contain no location: your phone decides when you were there, and this app never asks for location.'),
+    link('When I arrive','arrive.gym'),link('When I leave','leave.gym'),
+    h('div',{class:'sub',style:'margin-top:8px'},'In the Shortcuts app: Automation → + → Arrive (choose your gym) → Open URLs → paste the first link. Do the same with Leave and the second link. If the time does not appear here, iOS opened the link in Safari: turn on sync there too (Settings → Sync).'));
 }
 function syncSection(){
   const c=syncCfg(),lab=h('h2',{class:'lab'},'Sync between your devices');
@@ -388,7 +405,7 @@ function logView(now,today){
   const blocks=h('details',{class:'blocks',open:blocksOpen||!!editId,ontoggle:e=>{blocksOpen=e.target.open}},h('summary',null,'Edit blocks',h('span',{class:'t'},' · tap one to change it')),
     days.length?days.map(d=>h('section',null,h('h2',{class:'lab day'},h('span',null,dayName(d.k,today)),h('span',null,dur(d.tot/36e5))),
       d.list.map(s=>s.id===editId?editRow(s,cs,nameOf):h('button',{class:'logrow tap','aria-label':'Change '+nameOf(s.cat)+' '+hhmm(s.start),onclick:()=>{editId=s.id;draw()}},
-        h('span',null,dot(col[s.cat]||'#9aa0a6'),h('span',{class:'n'},nameOf(s.cat)),s.src==='helper'?h('span',{class:'t'},' · from your Mac'):null),
+        h('span',null,dot(col[s.cat]||'#9aa0a6'),h('span',{class:'n'},nameOf(s.cat)),s.src==='helper'?h('span',{class:'t'},' · from your Mac'):s.src==='phone'?h('span',{class:'t'},' · from your phone'):null),
         h('span',{class:'t'},hhmm(s.start)+'–'+hhmm(Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/36e5)))))):h('div',{class:'empty'},'Nothing logged in the last 7 days.'));
   return h('div',{class:'dash'},h('h1',{class:'date'},'Log'),
     any?[heroCard(stack,prev,today,col,names),whereCard(stack,col,names),trendCard(trend(log,today,now,28),today),rhythmCard(hourGrid(log,today,now,7),rhythm(log,today,now,28),today)]
@@ -431,6 +448,7 @@ function settingsView(){
       h('div',{class:'add cat'},newName,newArea,h('button',{class:'btn alt',onclick:addCat},'Add'))),
     syncSection(),
     macSection(),
+    gymSection(),
     h('section',null,h('h2',{class:'lab'},'Streak'),isPaused(meta,log)?h('div',null,h('div',{class:'sub'},'Paused at '+streak(log,key(new Date()),Date.now()).current+' days while you try the new tracker. It neither counts nor breaks. When you are ready, start counting from today.'),
       h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn alt',onclick:()=>{if(!confirm('Start counting your streak from today? Days from today on count again, and a missed day will reset it.'))return;const m=resumeStreak(ls,log,meta);if(m){persist();meta=m;showToast('Streak counting from today')}else showToast('Could not save that');draw()}},'Start counting from today'))):h('div',{class:'sub'},'Counting normally. A missed day resets it; rest and sick days never do.')),
     h('section',null,h('h2',{class:'lab'},'Your data'),h('div',{class:'sub'},'Everything stays on this device. A backup is one file you keep; restoring it only adds, it never erases newer work.'),
@@ -452,7 +470,7 @@ try{
   const r=firstRun(ls);log=r.log;meta=r.meta;
   if(ensureCats(log))persist();
   const sig=parseSignal(location.search);if(sig){recordSignal(log,sig);try{history.replaceState(null,'',location.pathname)}catch(e){}persist()}
-  if(pairSignals(log))persist();
+  {const got=[];if(pairSignals(log,Date.now(),{auto:autoOn(),added:got}))persist();if(got.length){const tot=got.reduce((a,x)=>a+(x.end-x.start),0);setTimeout(()=>{showToast('Added '+dur(tot/3600000)+' from your phone ('+got[0].place+')',()=>{got.forEach(x=>log.remove(x.id));persist();draw()})},600)}}
   window.__dt={get log(){return log},draw,flush,startTimer,quickAdd,checkLink,syncNow};
   checkLink();
   syncNow(false);
