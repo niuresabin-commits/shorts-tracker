@@ -15,15 +15,24 @@ function stamp(t,   z,y,era,doe,yoe,doy,mp,d,m,s){          # epoch -> 20261216T
   return y pad(m) pad(d) "T" pad(int(s/3600)) pad(int(s%3600/60)) pad(s%60) "Z"
 }
 function emit(){ if(area=="" || end-start<MIN) return; if(end>now-GAP) return;   # still-growing block: wait until it is closed
-  print "BEGIN:VEVENT\r"; print "UID:dt-" start "-" area "\r"; print "DTSTART:" stamp(start) "\r"; print "DTEND:" stamp(end) "\r"; print "SUMMARY:" word[area] "\r"; print "END:VEVENT\r" }
-BEGIN{ IDLE=300; GAP=180; MIN=600
+  print "BEGIN:VEVENT\r"; print "UID:dt-" start "-" area "\r"; print "DTSTART:" stamp(start) "\r"; print "DTEND:" stamp(end) "\r"
+  if(area=="u"){ print "SUMMARY:Unsorted\r"; print "DESCRIPTION:" apps "\r" } else print "SUMMARY:" word[area] "\r"
+  print "END:VEVENT\r" }
+BEGIN{ IDLE=300; GAP=180; MIN=600; NEAR=600; KEEP=14*86400
   word["dev"]="Coding"; word["study"]="Study"; word["content"]="Editing"; word["work"]="Outreach"; word["gym"]="Gym"
   while((getline line < conf)>0){ if(line ~ /^[ \t]*#/ || line !~ /=/) continue; i=index(line,"="); k=substr(line,1,i-1); v=substr(line,i+1)
-    gsub(/^[ \t]+|[ \t\r]+$/,"",k); gsub(/^[ \t]+|[ \t\r]+$/,"",v); if(v in word) map[k]=v }
-  area="" }
-{ t=$1+0; if(t<=0) next; a=map[$2]; idle=$3+0
-  if(a=="" || idle>=IDLE){ next }
-  if(area==a && t-last<=GAP){ end=t+60; last=t }
-  else { emit(); area=a; start=t; end=t+60; last=t } }
-END{ emit() }' "$SAMPLES"
+    gsub(/^[ \t]+|[ \t\r]+$/,"",k); gsub(/^[ \t]+|[ \t\r]+$/,"",v); if(v in word) map[k]=v; else if(v=="support") sup[k]=1 }
+  n=0; area="" }
+# 1) read the samples. K[i] = the work area (an app that counts), "~" (a support app such as Chrome or ChatGPT) or "" (not counted / away)
+{ t=$1+0; if(t<=0 || t<now-KEEP) next; n++; T[n]=t; K[n]=""; if($3+0>=IDLE) next
+  if(map[$2]!="") K[n]=map[$2]; else if(($2 in sup)) { K[n]="~"; APP[n]=$2 } }
+END{
+  # 2) a support-app minute within NEAR seconds of a counted-app minute (before or after) joins that work; the rest stays "u" (unsorted)
+  la=""; for(i=1;i<=n;i++){ if(K[i]!="" && K[i]!="~"){ la=K[i]; lt=T[i] } else if(K[i]=="~" && la!="" && T[i]-lt<=NEAR){ F[i]=la; D[i]=T[i]-lt } }
+  na=""; for(i=n;i>=1;i--){ if(K[i]!="" && K[i]!="~"){ na=K[i]; nt=T[i] } else if(K[i]=="~" && na!="" && nt-T[i]<=NEAR && (F[i]=="" || nt-T[i]<D[i])){ F[i]=na } }
+  # 3) merge into blocks (same kind, gaps up to GAP)
+  for(i=1;i<=n;i++){ a=K[i]; if(a=="") continue; if(a=="~") a=(F[i]!=""?F[i]:"u"); t=T[i]
+    if(area==a && t-last<=GAP){ end=t+60; last=t; if(a=="u" && index(apps,APP[i])==0) apps=apps " + " APP[i] }
+    else { emit(); area=a; start=t; end=t+60; last=t; apps=""; if(a=="u") apps=APP[i] } }
+  emit() }' "$SAMPLES"
 printf 'END:VCALENDAR\r\n'

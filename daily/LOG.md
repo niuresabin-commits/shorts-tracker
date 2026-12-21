@@ -170,3 +170,9 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 
 ## Sharper "When you work" (20 Dec)
 - Busiest hour now uses the last 4 weeks (was 1 week), breaks ties by days worked, shows how many of the 28 days you worked in it, and the window holding the middle 80% of your time. The heat grid still shows the last 7 days. 138/138 in 4 time zones.
+
+## Research apps, "What was this?" and gym by phone (21 Dec)
+- Helper: apps marked `support` (ChatGPT, Chrome) join a counted-app session when within 10 min of it; otherwise they come out as "Unsorted" blocks (app names only). Only the last 14 days of samples are read.
+- App: an Unsorted block becomes a question on Today (only the part not already logged, last 3 days, newest 2 shown); one tap on a category adds it, "Not work" dismisses. Never added by itself.
+- Phone: arrive+leave at the gym (last 24 h) is added by itself with Undo; Settings -> "Gym from your iPhone" has the two links with Copy. Note on iOS Safari vs Home Screen app storage added to PHONE.md.
+- Tests: research.test.mjs; ui.test.mjs updated for the automatic gym add.

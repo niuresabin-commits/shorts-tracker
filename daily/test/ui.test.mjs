@@ -100,15 +100,11 @@ test('found-for-you: phone link + calendar file become suggestions you accept, c
     await p.goto(srv.url+'daily/index.html?s=arrive.gym');await p.waitForSelector('.status');
     assert.equal(new URL(p.url()).search,'','the link is cleaned from the address bar');
     await p.clock.runFor(70*60e3);await p.goto(srv.url+'daily/index.html?s=leave.gym');await p.waitForSelector('.status');
-    assert.match(await txt(p),/Found for you/);assert.match(await txt(p),/From your phone/);
+    await p.waitForSelector('.toast');assert.match(await p.textContent('.toast'),/from your phone/);
+    const ph=await p.evaluate(()=>window.__dt.log.live('span').filter(s=>s.src==='phone').map(s=>Math.round((s.end-s.start)/60000)));assert.deepEqual(ph,[70],'the gym visit was added by itself');
     const ics='BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:1\nDTSTART:20261216T050000Z\nDTEND:20261216T063000Z\nSUMMARY:Study lecture\nEND:VEVENT\nEND:VCALENDAR\n';
     await p.click('nav >> text=Log');await p.setInputFiles('input[type=file]',{name:'c.ics',mimeType:'text/calendar',buffer:Buffer.from(ics)});
     await p.waitForSelector('.toast');await p.click('nav >> text=Today');assert.match(await txt(p),/From your calendar/);
-    const before=await p.evaluate(()=>window.__dt.log.live('span').length);
-    await p.locator('.goal:has-text("From your phone") >> button:has-text("Change")').click();
-    assert.equal(await p.inputValue('.logrow.edit input[aria-label="Start time"]'),'09:00');
-    await p.fill('.logrow.edit input[aria-label="End time"]','09:30');await p.click('.logrow.edit >> button:has-text("Add")');
-    const spans=await p.evaluate(()=>window.__dt.log.live('span').filter(s=>s.src==='suggested').map(s=>(s.end-s.start)/60000));assert.deepEqual(spans,[30]);
     await p.locator('.goal:has-text("From your calendar") >> button:has-text("Dismiss")').click();
     assert.doesNotMatch(await txt(p),/Found for you/);
     assert.deepEqual(errs,[]);assert.ok(reqs.every(u=>u.startsWith(srv.url)));await ctx.close();
