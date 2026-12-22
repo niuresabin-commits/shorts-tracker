@@ -2,7 +2,7 @@
    Merging two copies (two devices) is a union by id. If the same id exists twice, the higher revision wins, then the later
    timestamp, then a fixed tie-break, so the result is the same whatever order copies are merged in (commutative,
    associative, idempotent). Deleting = a newer revision with del:true (a tombstone), so a delete also syncs. */
-export const KINDS=['span','timer','done','metric','mode','freeze','config','legacy','legacyday','signal','suggestion'];
+export const KINDS=['span','timer','done','metric','mode','freeze','config','legacy','legacyday','signal','suggestion','plan'];
 const cryptoRnd=()=>{try{const a=new Uint32Array(2);globalThis.crypto.getRandomValues(a);return a[0].toString(36)+a[1].toString(36)}catch(e){return Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)}};
 export const newId=(now=Date.now())=>'e'+now.toString(36)+cryptoRnd();
 /* build an event; payload fields are plain JSON values */

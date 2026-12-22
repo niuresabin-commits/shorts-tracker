@@ -13,6 +13,7 @@ import {ev} from './core/events.js';
 import {clock,dur,num1,longDate,hhmm} from './core/format.js';
 import {noticed,weeklyReview} from './core/insights.js';
 import {pending,accept,dismiss,importICS,isHelperFile,parseSignal,recordSignal,pairSignals,askParts,noteSkip,dropSkip,helperSeen} from './core/ingest.js';
+import {parsePlan,addPlan,upcoming,keepPast,clashes,outlook,DAY_FROM} from './core/plans.js';
 import {health,ago} from './core/health.js';
 import {snapList,snapGet,snapSave,bringBack} from './core/snap.js';
 import {linkSupported,chooseLink,saveLink,readLink,forgetLink} from './core/link.js';
@@ -324,6 +325,7 @@ function todayView(now,today){
   const next=plan.focus.length?plan.goals.find(g=>g.id===plan.focus[0]):null;
   return h('div',null,header(now,today,plan,st,cs),statusBlock(plan,st),healthWarn(now),
     next&&!plan.floor.paused?h('div',{class:'sub'},'Next: '+next.n+(next.kind==='time'?' · '+dur(next.todayLeft):'')):null,
+    (()=>{const p=upcoming(log,now).find(p=>p.day<=addk(today,7));return p?h('button',{class:'soon',onclick:()=>{tab='plan';draw();window.scrollTo(0,0)}},'Coming up: '+p.n+' · '+planWhen(p,today)):null})(),
     (()=>{const n=noticedNow(today,now);return n.length?h('p',{class:'noticed'},n[0].text):null})(),
     reviewCard(today,now),
     linkAsk(),suggestBlock(now),
@@ -412,6 +414,54 @@ function trendCard(tr,today){
     h('div',{class:'sub'},'a day on average (last 7 days)'+(d!=null&&Math.abs(d)>=0.25?' · '+(d>0?'up ':'down ')+dur(Math.abs(d))+' from 4 weeks ago':'')),
     svg,h('div',{class:'axis'},h('span',null,longDate(fk(tr[first].day)).split(' ').slice(1).join(' ')),h('span',null,'Today')));
 }
+/* ---------- Plan tab: what is coming up, and when you are free ---------- */
+let planMsg='',planEdit=null,planDay=null;
+const mm=x=>{const q=((x%1440)+1440)%1440,p=n=>(n<10?'0':'')+n;return p(Math.floor(q/60))+':'+p(q%60)};
+const shortDate=k=>longDate(fk(k)).replace(/^(\w{3})\w*/,'$1');
+const planWhen=(p,today)=>{const d=k=>k===today?'Today':k===addk(today,1)?'Tomorrow':shortDate(k);return d(p.day)+(p.to>p.day?' to '+d(p.to):'')+(p.from==null?'':' · '+mm(p.from)+(p.open?'':'–'+mm(p.till)))};
+const inDays=(p,today)=>{const n=Math.round((fk(p.day)-fk(today))/864e5);return n<0?'now':n===0?'today':n===1?'tomorrow':n<14?'in '+n+' days':'in '+Math.round(n/7)+' weeks'};
+function addPlanText(text){
+  const r=parsePlan(text,Date.now());if(!r.ok){planMsg=r.error;draw();return false}
+  const c=clashes(log,r.plan)[0],e=addPlan(log,r.plan);planMsg='';persist();
+  showToast('Added '+e.n+' · '+planWhen(e,key(new Date()))+(c?'. Same time as '+c.n+'.':''),()=>{log.remove(e.id);persist();draw()});return true}
+function removePlan(p){keepPast(log,p,key(new Date()));log.remove(p.id);planEdit=null;persist();showToast('Removed '+p.n,()=>{log.restore(p);persist();draw()})}
+function planEditor(p,today){
+  const d=planEdit.v,st='border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px;max-width:100%;min-width:0;background:#fff';
+  const f=(k,type,label)=>h('label',{class:'pf'},h('span',{class:'t'},label),(()=>{const i=h('input',{type,value:d[k],'aria-label':label,style:st,maxlength:type==='text'?'60':null});i.addEventListener('input',()=>{d[k]=i.value});return i})());
+  const save=()=>{
+    const n=d.n.trim(),T=v=>{const m=/^(\d\d):(\d\d)/.exec(v);return m?+m[1]*60+ +m[2]:null};let from=T(d.a),till=T(d.b);const day=d.day,to=d.to&&d.to>day?d.to:day;
+    if(!n)return showToast('It needs a name');if(!/^\d{4}-\d\d-\d\d$/.test(day)||day<addk(today,-60)||day>addk(today,800)||to<today)return showToast('Check the dates');if(to>addk(day,60))return showToast('That is longer than two months');
+    if(from==null&&till!=null)return showToast('Add a start time too');const open=from!=null&&till==null;if(open)till=from+120;else if(from!=null&&till<=from)till+=1440;if(from!=null&&till-from>1080)return showToast('That is more than 18 hours');
+    const old=Object.assign({},p);keepPast(log,p,today);log.edit(p.id,{n,day,to,from,till:from==null?null:till,open,off:d.off});planEdit=null;persist();
+    showToast('Saved',()=>{const {id,kind,ts,rev,...was}=old;log.edit(p.id,was);persist();draw()})};
+  return h('div',{class:'logrow edit'},f('n','text','Name'),h('div',{class:'row'},f('day','date','Date'),f('to','date','Last day')),h('div',{class:'row'},f('a','time','Starts'),f('b','time','Ends')),
+    h('button',{class:'btn alt',style:'text-align:left;font-size:15px','aria-pressed':String(d.off),onclick:()=>{d.off=!d.off;draw()}},d.off?'✓ Days off: nothing expected, streak protected':'Make these days off (protects your streak)'),
+    h('div',{class:'row'},h('button',{class:'btn',onclick:save},'Save'),h('button',{class:'link',onclick:()=>{planEdit=null;draw()}},'Cancel'),h('button',{class:'link',onclick:()=>removePlan(p)},'Remove')));
+}
+function freeCard(now,today){
+  const o=outlook(log,today,now,7),rh=rhythm(log,today,now,28),pick=o.days.find(d=>d.day===planDay)||o.days[0],hrs=Array.from({length:24-DAY_FROM},(_,i)=>i+DAY_FROM),t=x=>mm(x*60);
+  const say=d=>{const tm=d.plans.filter(p=>p.from!=null),bits=d.plans.map(p=>p.n+(p.from==null?'':p.day<d.day&&p.to<d.day?' (until '+mm(p.till)+')':' '+mm(p.from)));
+    return h('div',{class:'pick'},h('div',{class:'ph'},h('span',null,d.day===today?'Today':longDate(fk(d.day)))),
+      h('div',{class:'sub'},d.off?'Day off.':d.free.length?'Free '+d.free.map(([a,b])=>t(a)+'–'+t(b)).join(' and ')+'.':d.day===today&&new Date(now).getHours()>=21?'The day is nearly over.':tm.length?'Busy: plans and your usual work fill the day.':'Usually a full work day.'),
+      bits.length?h('div',{class:'sub',style:'color:#111'},bits.join(' · ')):null)};
+  return h('section',{class:'glass'},h('h2',{class:'lab'},'When you are free'),
+    o.part?h('div',{class:'big'},o.part):h('div',{class:'big'},'Next 7 days'),
+    h('div',{class:'sub'},o.part?'are usually your free time'+(rh?' · you are busiest around '+t(rh.pk):'')+'.':'After a week of logging, this also shows when you usually work.'),
+    h('div',{class:'heat'},o.days.map(d=>h('button',{class:'hr hb'+(d===pick?' on':''),'aria-pressed':String(d===pick),'aria-label':longDate(fk(d.day))+': '+(d.off?'day off':d.free.length?'free '+d.free.map(([a,b])=>t(a)+' to '+t(b)).join(' and '):'busy')+(d.plans.length?'. '+d.plans.map(p=>p.n).join(', '):''),onclick:()=>{planDay=d.day;draw()}},
+      h('span',{class:'hl'+(d.day===today?' today':'')},shortDay(d.day)),h('span',{class:'cells wide'},hrs.map(x=>h('i',{style:d.plan[x]>0?'background:#f47230':d.use[x]>=.15?'background:rgba(37,125,224,'+(.1+.75*d.use[x]).toFixed(2)+')':''}))))),
+      h('div',{class:'hr'},h('span',{class:'hl'}),h('div',{class:'hax wide'},[8,12,16,20].map(x=>h('span',{style:'grid-column:'+(x-DAY_FROM+1)},String(x))))),
+      h('div',{class:'key'},h('span',null,dot('#f47230'),'Plans'),o.known?h('span',null,dot('#7db1ec'),'You usually work'):null,h('span',null,dot('#e3e3e6'),'Free'))),
+    say(pick));
+}
+function planView(now,today){
+  const list=upcoming(log,now),inp=h('input',{type:'text',maxlength:'120',placeholder:'party sat 8pm','aria-label':'Add a plan',autocomplete:'off',enterkeyhint:'done'});
+  const add=()=>{if(addPlanText(inp.value)){const i=root.querySelector('input[aria-label="Add a plan"]');if(i)i.value=''}};inp.addEventListener('keydown',e=>{if(e.key==='Enter')add()});
+  return h('div',{class:'dash'},h('h1',{class:'date'},'Plan'),
+    h('div',{class:'add'},inp,h('button',{class:'btn',onclick:add},'Add')),planMsg?h('div',{class:'err',role:'status'},planMsg):h('div',{class:'sub',style:'margin-top:6px'},'Also works: holiday 27 dec to 2 jan · exam 14 jan 10am-12'),
+    freeCard(now,today),
+    h('section',{class:'glass'},h('h2',{class:'lab'},'Coming up'),list.length?list.map(p=>planEdit&&planEdit.id===p.id?planEditor(p,today):h('button',{class:'logrow tap','aria-label':'Change '+p.n,onclick:()=>{planEdit={id:p.id,v:{n:p.n,day:p.day,to:p.to,a:p.from==null?'':mm(p.from),b:p.from==null||p.open?'':mm(p.till),off:!!p.off}};draw()}},
+      h('span',{style:'min-width:0;overflow-wrap:anywhere'},h('span',{class:'n'},p.n),h('br'),h('span',{class:'t'},planWhen(p,today)+(p.off?' · days off':''))),h('span',{class:'t',style:'white-space:nowrap'},inDays(p,today)))):h('div',{class:'empty'},'Nothing planned yet.')));
+}
 function rhythmCard(grid,rh,today){
   if(!rh)return null;const p2=n=>(n<10?'0':'')+n,pk=rh.pk,t=n=>p2(n%24)+':00';
   return h('section',{class:'glass'},h('h2',{class:'lab'},'When you work'),h('div',{class:'big'},t(pk)),
@@ -487,11 +537,11 @@ function settingsView(){
 function draw(){
   const now=Date.now(),today=key(new Date(now));
   if(holdPause(log,meta,now))persist();
-  const body=tab==='week'?weekView(now,today):tab==='log'?logView(now,today):tab==='settings'?settingsView():todayView(now,today);
-  const tabs=h('nav',{class:'tabs','aria-label':'Sections'},['today','week','log','settings'].map(t=>h('button',{'aria-current':t===tab?'page':null,onclick:()=>{tab=t;draw();window.scrollTo(0,0)}},t[0].toUpperCase()+t.slice(1))));
-  const ae=document.activeElement,keepVal=ae&&ae.tagName==='INPUT'?ae.value:null,hadFocus=ae&&ae.tagName==='INPUT';
+  const body=tab==='week'?weekView(now,today):tab==='plan'?planView(now,today):tab==='log'?logView(now,today):tab==='settings'?settingsView():todayView(now,today);
+  const tabs=h('nav',{class:'tabs','aria-label':'Sections'},['today','week','plan','log','settings'].map(t=>h('button',{'aria-current':t===tab?'page':null,onclick:()=>{tab=t;draw();window.scrollTo(0,0)}},t[0].toUpperCase()+t.slice(1))));
+  const ae=document.activeElement,hadFocus=ae&&ae.tagName==='INPUT'&&root.contains(ae),keepVal=hadFocus?ae.value:null,keepName=hadFocus?ae.getAttribute('aria-label'):null;
   root.replaceChildren(...[h('main',null,(saveFailed||volatile)?h('div',{class:'err',role:'alert',style:'margin:0 0 12px;font-size:15px'},volatile?'This browser will not let the app save (private window?). What you log lasts only until you close this page.':'This device cannot save right now (storage full or blocked). Recent changes may be lost when you close the page.'):null,body),tabs,toast?h('div',{class:'toast',role:'status'},toast.text,toast.undo?h('button',{onclick:()=>{const u=toast.undo;toast=null;u()}},'Undo'):null):null].filter(Boolean));
-  if(hadFocus){const i=root.querySelector('input');if(i){i.value=keepVal;i.focus()}}
+  if(hadFocus){const i=[...root.querySelectorAll('input')].find(x=>x.getAttribute('aria-label')===keepName);if(i&&i.type!=='file'){i.value=keepVal;i.focus()}}
 }
 function tick(){const c=document.getElementById('clock');if(c&&c.dataset.live){const t=T.current(log);if(t)c.textContent=clock(T.elapsedSec(t,Date.now()))}}
 
@@ -502,7 +552,7 @@ try{
   if(ensureCats(log))persist();
   const sig=parseSignal(location.search);if(sig){recordSignal(log,sig);try{history.replaceState(null,'',location.pathname)}catch(e){}persist()}
   pairPhone();
-  window.__dt={get log(){return log},draw,flush,startTimer,quickAdd,checkLink,syncNow,autoCopy};
+  window.__dt={get log(){return log},draw,flush,startTimer,quickAdd,checkLink,syncNow,autoCopy,addPlanText};
   checkLink();
   syncNow(false);
   draw();

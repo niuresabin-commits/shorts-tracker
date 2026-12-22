@@ -183,3 +183,8 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - One question per stretch of research, with real minutes only. Gym visits are also paired after a sync, and have one fixed id so two devices cannot add them twice.
 - New `core/health.js` (last seen / synced / backed up line, warnings) and `core/snap.js` (daily copies, automatic recovery, Bring back). Sync requests give up after 20 s instead of hanging.
 - Tests: reliable.test.mjs (incl. 25 random days through the real helper); 159/159 in 4 time zones.
+
+## Plan tab (22 Dec) — owner: not an exam planner but any plan (party, going out, holiday), short, like the "When you work" card
+- `core/plans.js`: one typed line -> plan (new event kind `plan`), free/busy outlook for 7 days, clash note, days off = Rest (your own choice for a day always wins; leaving a holiday early keeps past days protected).
+- Also fixed: a message disappearing while you were typing in an edit form could put that text in the wrong box.
+- Tests: plans.test.mjs; 166 in 4 time zones.

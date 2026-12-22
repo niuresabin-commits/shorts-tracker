@@ -34,9 +34,11 @@ export function setConfig(log,cfg,now=Date.now()){
   return log.put(ev('config',Object.assign({id:CONFIG_ID},clean),now));
 }
 export const scaleFor=(mode,area)=>{const s=mode.scale||{};return typeof s[area]==='number'?s[area]:typeof s.all==='number'?s.all:1};
-/* a day's kind: the latest "mode" event for that day, else Normal */
+/* a day's kind: what you chose for that day, else Rest when a planned holiday (days off) covers it, else Normal */
 export function dayMode(log,day,cfg){
-  const e=log.get('mode:'+day);const id=e&&e.mode;return cfg.modes.find(m=>m.id===id)||cfg.modes.find(m=>m.id==='normal');
+  const e=log.get('mode:'+day);let id=e&&e.mode;
+  if(!e&&log.live('plan').some(p=>p.off&&p.day<=day&&day<=p.to))id=(cfg.modes.find(m=>m.id==='rest')||cfg.modes.find(m=>m.paused)||{}).id;
+  return cfg.modes.find(m=>m.id===id)||cfg.modes.find(m=>m.id==='normal');
 }
 export function setMode(log,day,modeId,now=Date.now()){
   const id='mode:'+day,cur=log.get(id);

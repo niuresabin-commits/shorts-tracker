@@ -30,7 +30,7 @@ const check=async(p,label)=>{const r=await p.evaluate(()=>{window.__dt.flush();c
 test('every screen at 320, 390, 768 and 1280 wide on 2 years of real-shaped data: no overflow, no NaN, one heading',async()=>{
   const srv=await serve(REPO),b=await pw.chromium.launch(),raw=JSON.stringify(bigLegacy());
   try{for(const w of [320,390,768,1280]){const {ctx,p,errs,reqs}=await open(b,srv,{width:w,legacy:raw});
-    for(const t of ['Today','Week','Log','Settings']){await p.click('nav >> text='+t);await check(p,w+' '+t)}
+    for(const t of ['Today','Week','Plan','Log','Settings']){await p.click('nav >> text='+t);await check(p,w+' '+t)}
     await p.click('nav >> text=Log');await p.click('summary:has-text("Edit blocks")');await check(p,w+' Log open');
     for(let i=0;i<7;i++){await p.click('.dcol >> nth='+i);await check(p,w+' day '+i)}
     assert.equal(await p.evaluate(()=>localStorage.getItem('sp5')),raw,'old tracker untouched');
@@ -50,7 +50,7 @@ test('monkey on imported history: 4 seeds x 200 random actions incl. Log taps, e
         else if(x<.72){const inp=p.locator('input[aria-label="Quick add"]');if(await inp.count()){await inp.fill(JUNK[Math.floor(R()*JUNK.length)],{timeout:800});await inp.press('Enter',{timeout:800})}}
         else if(x<.82)await p.clock.fastForward(Math.floor(R()*5*3600e3));
         else if(x<.88){await p.reload();await p.waitForSelector('#app *')}
-        else await p.locator('nav >> text='+['Today','Week','Log','Settings'][Math.floor(R()*4)]).click({timeout:800});
+        else await p.locator('nav >> text='+['Today','Week','Plan','Log','Settings'][Math.floor(R()*5)]).click({timeout:800});
       }catch(e){if(!/Timeout|detached|Execution context|closed|not attached|not an <input>|Malformed value/.test(e.message))throw e}
       if(step%20===19)await check(p,'seed '+seed+' step '+step);
     }

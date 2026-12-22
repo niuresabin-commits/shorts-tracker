@@ -21,7 +21,7 @@ export async function snapSave(log,day,now=Date.now()){
 export function bringBack(log,events,now=Date.now()){
   const back=[];
   (events||[]).forEach(e=>{
-    if(!e||e.del||(e.kind!=='span'&&e.kind!=='done')||log.get(e.id))return;
+    if(!e||e.del||!['span','done','plan'].includes(e.kind)||log.get(e.id))return;
     if(e.kind==='span'&&(!(e.end>e.start)||overlapFraction(log,e.start,e.end)>=.5))return;
     if(log.m.has(e.id)?log.restore(e,now):log.add(e))back.push(e);
   });
