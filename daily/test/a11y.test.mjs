@@ -11,7 +11,7 @@ test('every screen: names, tap targets, contrast, headings',async()=>{
     await p.goto(srv.url+'daily/index.html');await p.waitForSelector('.status');
     assert.equal(await p.getAttribute('html','lang'),'en');assert.ok((await p.title()).length>2);assert.ok(await p.locator('meta[name=viewport]').count());
     const problems=[];
-    for(const tab of ['Today','Week','Log','Settings']){
+    for(const tab of ['Today','Week','Plan','Log','Settings']){
       await p.click('nav >> text='+tab);
       const r=await p.evaluate(()=>{
         const out={noName:[],small:[],lowContrast:[],h1:document.querySelectorAll('h1').length};

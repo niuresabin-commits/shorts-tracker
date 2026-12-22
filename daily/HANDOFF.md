@@ -94,3 +94,9 @@ Four parts: **how to use it**, **if something breaks**, **privacy check**, **swi
 - **These copies live on the device.** Losing a device is covered by sync, and by the backup file you download.
 - **Sync warning:** appears after 6 hours of failed syncing. A free Supabase project can be paused when unused: open supabase.com and wake it up there.
 - Time you delete or shorten yourself is never added back by the Mac helper.
+
+## Plan tab (22 Dec)
+- Type one line: `party sat 8pm`, `holiday 27 dec to 2 jan`, `exam 14 jan 10am-12`, `dinner tomorrow 7pm`. Dates are day/month.
+- **When you are free:** the next 7 days. Orange = plans, blue = when you usually work (last 4 weeks), grey = free. Tap a day to read the free hours.
+- Holidays, trips and days away with no time become **days off**: they count as Rest, so the streak is protected. Tap a plan to change this, or to edit or remove it.
+- Today shows the next plan of the coming week. Plans sync and are in backups like everything else.

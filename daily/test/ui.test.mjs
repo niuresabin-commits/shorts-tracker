@@ -73,7 +73,7 @@ test('layouts 320 to 1100: no sideways scrolling, nothing overlapping the tab ba
       const ctx=await b.newContext({timezoneId:'UTC',serviceWorkers:'block',viewport:{width:w,height:700}});
       const {p}=await open(b,srv,{ctx0:ctx});
       await p.fill('input[aria-label="Quick add"]','dev 2h');await p.press('input[aria-label="Quick add"]','Enter');
-      for(const t of ['Today','Week','Log','Settings']){await p.click('nav >> text='+t);
+      for(const t of ['Today','Week','Plan','Log','Settings']){await p.click('nav >> text='+t);
         const r=await p.evaluate(()=>({sw:document.documentElement.scrollWidth,cw:document.documentElement.clientWidth}));assert.ok(r.sw<=r.cw,w+' '+t+' scrolls sideways '+JSON.stringify(r));}
       await p.click('nav >> text=Today');
       if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/today-'+w+'.png',fullPage:true});
