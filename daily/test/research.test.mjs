@@ -54,7 +54,7 @@ test('Today shows the question with category buttons; one tap adds the time',asy
     const ctx=await b.newContext({timezoneId:'UTC',serviceWorkers:'block',viewport:{width:390,height:844}});const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));
     await p.clock.install({time:new Date(NOW)});await p.goto(srv.url+'daily/index.html');await p.waitForSelector('.status');
     await p.evaluate(n=>{window.__dt.log.add({id:'S:ask:t',kind:'suggestion',ts:n,rev:1,src:'helper',ask:true,cat:'',start:n-3*36e5,end:n-2*36e5,note:'ChatGPT + Google Chrome'});window.__dt.draw()},NOW);
-    const t=await p.textContent('#app');assert.match(t,/What was this\?/);assert.match(t,/ChatGPT \+ Google Chrome/);
+    const t=await p.textContent('#app');assert.match(t,/What was this\?/);assert.match(t,/1h in ChatGPT and Chrome/);
     await p.click('[aria-label="What it was"] >> text=Study');
     const sp=await p.evaluate(()=>window.__dt.log.live('span').map(s=>({cat:s.cat,len:(s.end-s.start)/6e4,src:s.src})));
     assert.deepEqual(sp,[{cat:'a:study',len:60,src:'helper'}]);assert.doesNotMatch(await p.textContent('#app'),/What was this\?/);assert.deepEqual(errs,[]);

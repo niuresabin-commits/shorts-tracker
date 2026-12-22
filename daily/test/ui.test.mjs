@@ -104,7 +104,7 @@ test('found-for-you: phone link + calendar file become suggestions you accept, c
     const ph=await p.evaluate(()=>window.__dt.log.live('span').filter(s=>s.src==='phone').map(s=>Math.round((s.end-s.start)/60000)));assert.deepEqual(ph,[70],'the gym visit was added by itself');
     const ics='BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:1\nDTSTART:20261216T050000Z\nDTEND:20261216T063000Z\nSUMMARY:Study lecture\nEND:VEVENT\nEND:VCALENDAR\n';
     await p.click('nav >> text=Log');await p.setInputFiles('input[type=file]',{name:'c.ics',mimeType:'text/calendar',buffer:Buffer.from(ics)});
-    await p.waitForSelector('.toast');await p.click('nav >> text=Today');assert.match(await txt(p),/From your calendar/);
+    await p.waitForSelector('.toast');await p.click('nav >> text=Today');assert.match(await txt(p),/from your calendar/);
     await p.locator('.goal:has-text("From your calendar") >> button:has-text("Dismiss")').click();
     assert.doesNotMatch(await txt(p),/Found for you/);
     assert.deepEqual(errs,[]);assert.ok(reqs.every(u=>u.startsWith(srv.url)));await ctx.close();

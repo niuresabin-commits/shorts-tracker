@@ -109,3 +109,7 @@ button.hr.hb{width:100%;background:none;border:0;padding:3px 4px;margin:0;border
 .cells.wide,.hax.wide{grid-template-columns:repeat(16,1fr)}.cells.wide i{height:26px}
 .key{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:#52525b;margin-top:10px}.key .dot{margin-right:6px}
 .pf{display:flex;flex-direction:column;gap:4px;min-width:0}
+
+.sites{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.sites>span{background:var(--soft);border-radius:8px;padding:4px 9px;font-size:15px;overflow-wrap:anywhere}.sites .t{color:#5c5c61;font-size:14px}
+.goal>.n{font-weight:600}
+.chip.best{border-color:var(--ink);font-weight:600}
