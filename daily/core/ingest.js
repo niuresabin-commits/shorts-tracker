@@ -53,40 +53,67 @@ export function suggest(log,{id,src,start,end,area,cat,note},now=Date.now()){
   if(overlapFraction(log,start,end)>=.5)return false;              /* you already logged this time */
   log.add(ev('suggestion',{id,src,cat:c,start,end,note:String(note||'').slice(0,60)},now));return true;
 }
-/* calendar events become suggestions only when their title clearly names a goal area.
-   A file made by the Mac helper (it says so in its header) may be added automatically when {auto:true}: only finished blocks of the last 7 days
-   that overlap NOTHING already logged. Anything else stays a suggestion you decide on. Other calendar files are never added automatically. */
-export const isHelperFile=text=>typeof text==='string'&&/^PRODID:-\/\/daily-tracker-helper\/\//im.test(text.slice(0,400));
-/* the parts of [start,end] that nothing you logged (spans, a running timer) already covers, at least MIN_ASK long */
-const MIN_ASK=10*60e3,ASK_DAYS=3;
-export function uncovered(log,start,end,now){
-  const iv=intervals(log,now).filter(x=>x.end>start&&x.start<end).sort((a,b)=>a.start-b.start),out=[];let at=start;
-  iv.forEach(x=>{if(x.start>at&&x.start-at>=MIN_ASK)out.push([at,x.start]);at=Math.max(at,x.end)});
-  if(end-at>=MIN_ASK)out.push([at,end]);return out;
+/* the parts of [start,end] that nothing you logged (spans, a running timer) and nothing you removed ("skip") already covers */
+const MIN_ASK=10*60e3,ASK_DAYS=3,MIN_PART=2*60e3,HELPER_DAYS=14,NEAR=10*60e3;
+export function uncovered(log,start,end,now,min=MIN_ASK){
+  const skip=log.live('metric').filter(m=>m.name==='skip');
+  const iv=intervals(log,now).concat(skip).filter(x=>x.end>start&&x.start<end).sort((a,b)=>a.start-b.start),out=[];let at=start;
+  iv.forEach(x=>{if(x.start>at&&x.start-at>=min)out.push([at,x.start]);at=Math.max(at,x.end)});
+  if(end-at>=min)out.push([at,end]);return out;
 }
-/* time at a research app (Chrome, ChatGPT) with no coding next to it: the tracker asks what it was, never decides */
-function askAbout(log,e,now){
-  let made=0;if(e.end<now-ASK_DAYS*864e5)return 0;
-  uncovered(log,e.start,Math.min(e.end,now),now).forEach(([a,b])=>{
-    const id='S:ask:'+hash(a+'|'+b+'|'+e.start);if(log.m.has(id))return;
-    log.add(ev('suggestion',{id,src:'helper',ask:true,cat:'',start:a,end:b,note:String(e.desc||'').slice(0,60)},now));made++});
+/* you removed or shortened time the Mac added: remember that stretch so it never comes back by itself */
+export const noteSkip=(log,s,now=Date.now())=>s&&s.src==='helper'?log.put(ev('metric',{id:'skip:'+s.id,name:'skip',start:s.start,end:s.end},now)):null;
+export const dropSkip=(log,s,now=Date.now())=>log.remove('skip:'+s.id,now);
+const sum=parts=>parts.reduce((a,[x,y])=>a+(y-x),0);
+/* what a question is still about: its pieces, minus everything logged since it was asked */
+export const askParts=(log,s,now=Date.now())=>(Array.isArray(s.parts)?s.parts:[[s.start,s.end]]).flatMap(([a,b])=>uncovered(log,a,b,now,MIN_PART));
+/* time at a research app (Chrome, ChatGPT) with no coding next to it: the tracker asks ONCE per stretch what it was, never decides */
+function askAbout(log,pieces,now){
+  const groups=[];let made=0;
+  pieces.slice().sort((a,b)=>a.start-b.start).forEach(e=>{const g=groups[groups.length-1];if(g&&e.start-g.end<=NEAR){g.list.push(e);g.end=Math.max(g.end,e.end)}else groups.push({start:e.start,end:e.end,list:[e]})});
+  groups.forEach(g=>{
+    if(g.end<now-ASK_DAYS*864e5||g.end>now)return;
+    const id='S:q:'+hash(String(g.start));if(log.m.has(id))return;
+    /* questions made by the previous version: answered ones stay answered, waiting ones are replaced by this one */
+    const parts=g.list.map(e=>[e.start,e.end,'S:ask:'+hash(e.start+'|'+e.end+'|'+e.start)]).filter(p=>!(log.m.has(p[2])&&!log.get(p[2]))).map(p=>[p[0],p[1]]);
+    const s=ev('suggestion',{id,src:'helper',ask:true,cat:'',start:g.start,end:g.end,parts,note:[...new Set(g.list.flatMap(e=>String(e.desc||'').split(' + ')).filter(Boolean))].join(' + ').slice(0,60)},now);
+    if(sum(askParts(log,s,now))<MIN_ASK)return;
+    log.live('suggestion').filter(x=>x.ask&&x.id.startsWith('S:ask:')&&x.start<g.end&&x.end>g.start).forEach(x=>log.remove(x.id,now));
+    log.add(s);made++;
+  });
   return made;
 }
+/* a finished block from the Mac: add exactly the part nothing covers yet. A block that grew since last time only adds what is new. */
+function addFromHelper(log,e,id,area,now){
+  if(log.live('span').some(s=>s.src==='helper'&&s.rev>1&&s.start<e.end&&s.end>e.start))return[];      /* you corrected this time by hand: hands off */
+  const c=(catForArea(log,area)||{}).id;if(!c)return[];
+  const spans=uncovered(log,e.start,e.end,now,MIN_PART).map(([start,end])=>ev('span',{cat:c,start,end,src:'helper'},now));
+  if(!spans.length)return[];
+  spans.forEach(s=>log.add(s));
+  if(!log.m.has(id))log.add(ev('suggestion',{id,src:'helper',cat:c,start:e.start,end:e.end},now));log.remove(id,now);      /* handled: this exact block never comes back */
+  return spans;
+}
+/* calendar events become suggestions only when their title clearly names a goal area.
+   A file made by the Mac helper (it says so in its header) may be added automatically when {auto:true}: finished blocks of the last 14 days,
+   and only the minutes nothing else covers. Other calendar files are never added automatically. */
+export const isHelperFile=text=>typeof text==='string'&&/^PRODID:-\/\/daily-tracker-helper\/\//im.test(text.slice(0,400));
+/* when the Mac last recorded anything (ms), as written by the helper itself */
+export const helperSeen=text=>{const m=/^X-DT-SEEN:(\d{9,11})\s*$/m.exec(String(text||''));return m?+m[1]*1000:null};
 export function importICS(log,text,now=Date.now(),{auto=false}={}){
   const p=parseICS(text);if(p.error)return{ok:false,error:p.error};
   const helper=isHelperFile(text);
-  let made=0,ignored=0;const added=[];
+  let made=0,ignored=0;const added=[],unsorted=[];
   p.events.forEach(e=>{
-    if(helper&&e.title==='Unsorted'){const k=askAbout(log,e,now);made+=k;if(!k)ignored++;return}
+    if(helper&&e.title==='Unsorted'){unsorted.push(e);return}
     const area=guessArea(e.title,'');if(area==='other'){ignored++;return}
     const id='S:ics:'+hash((e.uid||'')+'|'+e.start+'|'+e.end);
-    const fresh=e.end>=now-7*864e5&&overlapFraction(log,e.start,e.end)===0;
-    const waiting=log.get(id);                                     /* suggested earlier (e.g. picked by hand before auto was on) and still waiting */
-    if(auto&&helper&&fresh&&waiting&&waiting.kind==='suggestion'){const r=accept(log,id,{},now);if(r.ok)added.push(r.span);return}
+    if(auto&&helper&&e.end>=now-HELPER_DAYS*864e5&&e.end<=now){
+      if(log.m.has(id)&&!log.get(id)){ignored++;return}
+      const got=addFromHelper(log,e,id,area,now);if(got.length)added.push(...got);else ignored++;return}
     if(!suggest(log,{id,src:helper?'helper':'calendar',start:e.start,end:e.end,area,note:e.title},now)){ignored++;return}
     made++;
-    if(auto&&helper&&fresh){const r=accept(log,id,{},now);if(r.ok)added.push(r.span)}
   });
+  if(unsorted.length){const k=askAbout(log,unsorted,now);made+=k;if(!k)ignored+=unsorted.length}
   return{ok:true,made,added,helper,ignored,skipped:p.skipped,total:p.events.length};
 }
 
@@ -114,13 +141,19 @@ export function pairSignals(log,now=Date.now(),{auto=false,added=[]}={}){
 }
 
 /* ---------- decisions ---------- */
-export const pending=(log,now=Date.now())=>log.live('suggestion').filter(s=>s.end<=now).sort((a,b)=>b.end-a.end);
+export const pending=(log,now=Date.now())=>log.live('suggestion').filter(s=>s.end<=now&&(!s.ask||sum(askParts(log,s,now))>=5*60e3)).sort((a,b)=>b.end-a.end);
 export function accept(log,id,{start,end,cat}={},now=Date.now()){
   const s=log.get(id);if(!s)return{ok:false,error:'That suggestion is gone.'};
   const st=start==null?s.start:start,en=end==null?s.end:end,c=cat||s.cat;
   if(!c)return{ok:false,error:'Pick what it was.'};
   if(!(en>st)||en>now+60000||en-st>MAXLEN)return{ok:false,error:'Check the times.'};
+  if(s.ask){                                                       /* a question: every piece that is still free, never the breaks between them */
+    const parts=start==null&&end==null?askParts(log,s,now):uncovered(log,st,en,now,60e3);
+    log.remove(id,now);if(!parts.length)return{ok:false,error:'You already logged this time.'};
+    const spans=parts.map(([a,b])=>ev('span',{cat:c,start:a,end:b,src:'helper'},now));spans.forEach(x=>log.add(x));
+    return{ok:true,span:spans[0],spans};
+  }
   if(overlapFraction(log,st,en)>=.5){log.remove(id,now);return{ok:false,error:'You already logged this time.'}}
-  const span=ev('span',{cat:c,start:st,end:en,src:s.src==='helper'?'helper':s.src==='phone'?'phone':'suggested'},now);log.add(span);log.remove(id,now);return{ok:true,span};
+  const span=ev('span',{...(s.src==='phone'?{id:'P:'+id}:{}),cat:c,start:st,end:en,src:s.src==='helper'?'helper':s.src==='phone'?'phone':'suggested'},now);s.src==='phone'?log.put(span):log.add(span);log.remove(id,now);return{ok:true,span};
 }
 export const dismiss=(log,id,now=Date.now())=>log.remove(id,now)?{ok:true}:{ok:false};

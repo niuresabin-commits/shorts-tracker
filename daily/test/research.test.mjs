@@ -1,7 +1,7 @@
 /* Research apps (Chrome, ChatGPT): they join a coding session when next to one, otherwise the tracker ASKS what it was. */
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {execFileSync} from 'node:child_process';
 import {pw,REPO,serve} from './helpers.mjs';
-import {Log,ev} from '../core/events.js';import {ensureCats} from '../core/cats.js';import {parseICS,importICS,pending,accept,uncovered} from '../core/ingest.js';
+import {Log,ev} from '../core/events.js';import {ensureCats} from '../core/cats.js';import {parseICS,importICS,pending,accept,uncovered,askParts} from '../core/ingest.js';
 const H=path.join(REPO,'daily','helper'),tmp=fs.mkdtempSync(path.join(os.tmpdir(),'dtr-'));
 const CONF=path.join(tmp,'apps.conf');fs.writeFileSync(CONF,'Terminal=dev\nGoogle Chrome=support\nChatGPT=support\n');
 const T0=Date.UTC(2026,11,16,9,0,0)/1000,LATER=T0+12*3600;
@@ -35,11 +35,11 @@ test('an Unsorted block becomes a question, never time; auto-add leaves it alone
   const log=new Log();ensureCats(log,NOW);
   log.add(ev('span',{cat:'a:study',start:NOW-5*H1,end:NOW-4*H1,src:'timer'},NOW));                       /* 13:00-14:00 already logged */
   const r=importICS(log,ics([[NOW-6*H1,NOW-3*H1,'Unsorted','ChatGPT + Google Chrome']]),NOW,{auto:true});
-  assert.equal(r.added.length,0);const p=pending(log,NOW);assert.equal(p.length,2,'two gaps: 12-13 and 14-15');assert.ok(p.every(x=>x.ask&&x.cat===''));
-  assert.deepEqual(p.map(x=>[x.start,x.end]).sort(),[[NOW-6*H1,NOW-5*H1],[NOW-4*H1,NOW-3*H1]].sort());
+  assert.equal(r.added.length,0);const p=pending(log,NOW);assert.equal(p.length,1,'one question');assert.ok(p.every(x=>x.ask&&x.cat===''));
+  assert.deepEqual(askParts(log,p[0],NOW).sort(),[[NOW-6*H1,NOW-5*H1],[NOW-4*H1,NOW-3*H1]].sort());
   assert.equal(log.live('span').length,1,'nothing was added by itself');
   assert.equal(accept(log,p[0].id).ok,false,'needs an answer');
-  const ok=accept(log,p[0].id,{cat:'a:study'},NOW);assert.equal(ok.ok,true);assert.equal(ok.span.cat,'a:study');
+  const ok=accept(log,p[0].id,{cat:'a:study'},NOW);assert.equal(ok.ok,true);assert.equal(ok.span.cat,'a:study');assert.equal(ok.spans.length,2,'both free hours, not the logged one between them');
   assert.equal(importICS(log,ics([[NOW-6*H1,NOW-3*H1,'Unsorted','x']]),NOW,{auto:true}).made,0,'asking twice never repeats');
 });
 test('old unsorted time (over 3 days) and tiny gaps are not asked about; uncovered() splits around logged time',()=>{

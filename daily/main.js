@@ -12,7 +12,9 @@ import {parseQuick,catsFromLog} from './core/quickadd.js';
 import {ev} from './core/events.js';
 import {clock,dur,num1,longDate,hhmm} from './core/format.js';
 import {noticed,weeklyReview} from './core/insights.js';
-import {pending,accept,dismiss,importICS,isHelperFile,parseSignal,recordSignal,pairSignals} from './core/ingest.js';
+import {pending,accept,dismiss,importICS,isHelperFile,parseSignal,recordSignal,pairSignals,askParts,noteSkip,dropSkip,helperSeen} from './core/ingest.js';
+import {health,ago} from './core/health.js';
+import {snapList,snapGet,snapSave,bringBack} from './core/snap.js';
 import {linkSupported,chooseLink,saveLink,readLink,forgetLink} from './core/link.js';
 import {vaultGet,vaultSet,vaultDel} from './core/vault.js';
 
@@ -64,14 +66,14 @@ function doAccept(sg,adjust,o={}){
   if(adjust){sugEdit=sg.id;draw();return}
   sugEdit=null;
   const r=accept(log,sg.id,o);persist();
-  if(r.ok){const orig=sg;showToast('Added '+dur((r.span.end-r.span.start)/3600000),()=>{log.remove(r.span.id);log.restore(orig);persist();draw()})}else showToast(r.error);draw()}
+  if(r.ok){const orig=sg,got=r.spans||[r.span];showToast('Added '+dur(got.reduce((a,x)=>a+(x.end-x.start),0)/3600000),()=>{got.forEach(x=>log.remove(x.id));log.restore(orig);persist();draw()})}else showToast(r.error);draw()}
 function doDismiss(sg){dismiss(log,sg.id);persist();showToast('Dismissed',()=>{log.restore(sg);persist();draw()});draw()}
 function suggestBlock(now){
   const all=pending(log,now);if(!all.length)return null;const cs=cats(),nameOf=id=>(cs.find(c=>c.id===id)||{n:'Other'}).n;
   const asks=all.filter(x=>x.ask),list=all.filter(x=>!x.ask);
   const askCard=sg=>sg.id===sugEdit?timeEditor(Object.assign({},sg,{cat:currentCat()}),cs,nameOf,{okLabel:'Add',onCancel:()=>{sugEdit=null;draw()},onSave:v=>doAccept(sg,false,v)}):h('div',{class:'goal'},
-    h('div',{class:'h'},h('span',{class:'n'},'What was this?'),h('span',{class:'v'},hhmm(sg.start)+'–'+hhmm(sg.end)+' · '+dur((sg.end-sg.start)/3600000))),
-    h('div',{class:'sub'},'Your Mac saw '+(sg.note||'research apps')+' and nothing logged. Tap what it was.'),
+    h('div',{class:'h'},h('span',{class:'n'},'What was this?'),h('span',{class:'v'},hhmm(sg.start)+'–'+hhmm(sg.end)+' · '+dur(askParts(log,sg,now).reduce((a,[x,y])=>a+(y-x),0)/3600000))),
+    h('div',{class:'sub'},'Your Mac saw '+(sg.note||'research apps')+' and nothing logged. Tap what it was. Breaks are not counted.'),
     h('div',{class:'chips',role:'group','aria-label':'What it was'},cs.map(c=>h('button',{class:'chip',onclick:()=>doAccept(sg,false,{cat:c.id})},c.n))),
     h('div',{class:'row'},h('button',{class:'link',onclick:()=>doDismiss(sg)},'Not work'),h('button',{class:'link',onclick:()=>doAccept(sg,true)},'Change times')));
   const card=sg=>sg.id===sugEdit?timeEditor(sg,cs,nameOf,{okLabel:'Add',onCancel:()=>{sugEdit=null;draw()},onSave:v=>doAccept(sg,false,v)}):h('div',{class:'goal'},
@@ -85,25 +87,23 @@ function suggestBlock(now){
 const autoOn=()=>ui.get('auto')!=='0';
 function announce(r,from){
   if(!r.ok)return showToast(r.error);
-  if(r.added.length){const ids=r.added.map(x=>x.id),tot=r.added.reduce((a,x)=>a+(x.end-x.start),0);
-    showToast('Added '+r.added.length+' block'+(r.added.length>1?'s':'')+' ('+dur(tot/3600000)+') from '+from,()=>{ids.forEach(i=>log.remove(i));persist();draw()})}
+  if(r.added.length){const tot=r.added.reduce((a,x)=>a+(x.end-x.start),0);
+    showToast('Added '+r.added.length+' block'+(r.added.length>1?'s':'')+' ('+dur(tot/3600000)+') from '+from,()=>{r.added.forEach(x=>{noteSkip(log,x);log.remove(x.id)});persist();draw()})}
   else showToast(r.made?r.made+' found. See Today.':'Nothing new.');
 }
 function importFile(file){
   if(!file)return;if(file.size>2e6)return showToast('That file is too big (over 2 MB)');
   const fr=new FileReader();fr.onload=()=>{const text=String(fr.result),helper=isHelperFile(text);
-    if(helper&&autoOn()&&T.current(log)){showToast('Finish or discard the timer first, so time is not counted twice');return}
     const r=importICS(log,text,Date.now(),{auto:autoOn()});persist();announce(r,helper?'your Mac':'that file');draw()};fr.onerror=()=>showToast('Could not read that file');fr.readAsText(file)}
 /* the Mac helper's file, remembered after you chose it once (see core/link.js) */
 let linkState='none',linkBusy=false;
 async function checkLink({withTap=false,force=false}={}){
   if(!linkSupported()||linkBusy||ui.get('link')!=='1')return;
-  if(T.current(log)){if(withTap)showToast('Finish or discard the timer first, so time is not counted twice');return}
   linkBusy=true;let changed=false;
   try{
     const r=await readLink({withTap});if(r.state!==linkState){linkState=r.state;changed=true}
     if(r.state==='ok'){
-      ui.set('link-last',String(Date.now()));
+      ui.set('link-last',String(Date.now()));noteSeen(helperSeen(r.text)||r.mod);
       if(force||String(r.mod)!==ui.get('link-mod')){
         const res=importICS(log,r.text,Date.now(),{auto:autoOn()});ui.set('link-mod',String(r.mod));
         if(res.ok){persist();if(res.added.length||res.made||force)announce(res,'your Mac');changed=true}
@@ -111,6 +111,31 @@ async function checkLink({withTap=false,force=false}={}){
     }
   }catch(e){console.error(e)}finally{linkBusy=false}
   if(changed)draw();
+}
+/* when the Mac last recorded anything; saved in the log (at most every 9 minutes) so your phone knows too */
+const SEEN='health:mac';
+function noteSeen(at){const c=log.get(SEEN);if(at&&at<=Date.now()+60000&&(!c||at-c.at>9*60000)){log.put(ev('metric',{id:SEEN,name:'seen',at}));persist()}}
+let awakeSince=Date.now(),lastBeat=Date.now(),lastCopy=null,copies=[];
+function healthNow(now){
+  const c=log.get(SEEN),sc=syncCfg()||{};
+  return health({now,online:navigator.onLine!==false,mac:{seen:c&&c.at,here:ui.get('link')==='1'&&linkState==='ok',awake:now-awakeSince},sync:{on:!!sc.on,last:sc.last,err:sc.err},backup:lastCopy});
+}
+const healthWarn=now=>healthNow(now).warn.map(w=>h('div',{class:'warnbox',role:'status'},w.text));
+const healthLine=now=>{const l=healthNow(now).line;return l.length?h('div',{class:'health'},l.join(' · ')):null};
+/* one automatic copy a day, refreshed at most once an hour */
+async function autoCopy(){
+  const now=Date.now(),day=key(new Date(now));if(volatile||(lastCopy&&now-lastCopy<3600e3&&copies[0]&&copies[0].day===day))return;
+  const at=await snapSave(log,day,now);copies=await snapList();if(at)lastCopy=at;else if(copies[0])lastCopy=copies[0].at;
+}
+async function useCopy(day){
+  const back=bringBack(log,await snapGet(day)||[]);if(!back.length)return showToast('Nothing is missing. Everything in that copy is still here.');
+  persist();showToast('Brought back '+back.length+(back.length===1?' record':' records'),()=>{back.forEach(e=>log.remove(e.id));persist();draw()});
+}
+/* arrive + leave from your phone become a visit; also after a sync, because the phone may have sent them to another browser */
+function pairPhone(){
+  const got=[],n=pairSignals(log,Date.now(),{auto:autoOn(),added:got});if(n)persist();
+  if(got.length){const tot=got.reduce((a,x)=>a+(x.end-x.start),0);setTimeout(()=>showToast('Added '+dur(tot/3600000)+' from your phone ('+got[0].place+')',()=>{got.forEach(x=>log.remove(x.id));persist();draw()}),600)}
+  return n;
 }
 async function connectLink(){
   const c=await chooseLink();if(!c.ok){if(!c.cancelled)showToast(c.error);return}
@@ -130,7 +155,7 @@ function toggleVisit(goalId,day){
   if(cur){log.remove(id);persist();showToast('Removed',()=>{log.restore(cur);persist();draw()});}
   else{log.put(ev('done',{id,goal:goalId,day}));persist();showToast('Marked')}
   draw()}
-function deleteSpan(e){log.remove(e.id);persist();showToast('Deleted',()=>{log.restore(e);persist();draw()});draw()}
+function deleteSpan(e){noteSkip(log,e);log.remove(e.id);persist();showToast('Deleted',()=>{log.restore(e);dropSkip(log,e);persist();draw()});draw()}
 
 /* ---------- sync between your devices (off until you turn it on; the network code is loaded only then) ---------- */
 let syncMod=null,syncBusy=false,syncMsg='',syncTimer=null,syncDirty=false;const sf={email:'',pw:'',p1:'',p2:''};
@@ -141,7 +166,9 @@ const calmDraw=()=>{const a=document.activeElement;if(!(a&&a.matches('input,sele
 function syncSoon(){const c=syncCfg();if(!c||!c.on)return;syncDirty=true;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow(false),2000)}
 async function syncToken(m,c){
   if(c.exp&&c.exp-60000>Date.now())return c.access;
-  const s=await m.refresh(Object.assign({},m.SERVER,{refresh:c.refresh}));setSyncCfg(Object.assign(syncCfg()||c,s));return s.access;
+  let s;try{s=await m.refresh(Object.assign({},m.SERVER,{refresh:c.refresh}))}
+  catch(e){const n=syncCfg();if(n&&n.refresh!==c.refresh&&n.exp>Date.now())return n.access;throw e}      /* another open tab renewed the sign-in a moment earlier */
+  setSyncCfg(Object.assign(syncCfg()||c,s));return s.access;
 }
 async function syncNow(manual){
   const c=syncCfg();if(!c||!c.on||syncBusy)return;syncBusy=true;clearTimeout(syncTimer);
@@ -150,7 +177,7 @@ async function syncNow(manual){
     if(!key)throw new Error('This device needs the passphrase again: turn sync off and on.');
     const tr=m.restTransport(Object.assign({},m.SERVER,{token:await syncToken(m,c)}));
     syncDirty=false;const r=await m.syncOnce(log,tr,key,{cache:manual?null:c.seen||null,full:!!manual});
-    if(holdPause(log,meta,Date.now()))r.pulled++;
+    if(holdPause(log,meta,Date.now()))r.pulled++;if(r.pulled)pairPhone();
     flush();setSyncCfg(Object.assign(syncCfg()||c,{last:Date.now(),err:'',seen:r.cache}));
     if(manual)showToast(r.pulled?'Synced · '+r.pulled+' new from your other devices':'Synced · up to date');
     if(r.pulled&&!manual)calmDraw();
@@ -187,6 +214,7 @@ function gymSection(){
     h('button',{class:'btn alt',onclick:()=>{try{navigator.clipboard.writeText(u).then(()=>showToast('Copied'),()=>showToast('Press and hold the link to copy it'))}catch(e){showToast('Press and hold the link to copy it')}}},'Copy'))};
   return h('section',null,h('h2',{class:'lab'},'Gym from your iPhone'),
     h('div',{class:'sub'},'Your iPhone can notice when you arrive at and leave the gym, and the gym time is then added by itself (with Undo). The links below contain no location: your phone decides when you were there, and this app never asks for location.'),
+    h('div',{class:'sub',style:'margin-top:6px;color:#111'},(()=>{const l=log.live('signal').sort((a,b)=>b.at-a.at)[0];return l?'Last heard from your phone: '+(l.type==='arrive'?'arrived':'left')+' '+longDate(new Date(l.at))+' '+hhmm(l.at)+'.':'Nothing heard from your phone yet.'})()),
     link('When I arrive','arrive.gym'),link('When I leave','leave.gym'),
     h('div',{class:'sub',style:'margin-top:8px'},'In the Shortcuts app: Automation → + → Arrive (choose your gym) → Open URLs → paste the first link. Do the same with Leave and the second link. If the time does not appear here, iOS opened the link in Safari: turn on sync there too (Settings → Sync).'));
 }
@@ -294,13 +322,13 @@ function reviewCard(today,now){
 function todayView(now,today){
   const plan=planFor(log,today,now),st=streak(log,today,now),cs=consistency(log,today,now);
   const next=plan.focus.length?plan.goals.find(g=>g.id===plan.focus[0]):null;
-  return h('div',null,header(now,today,plan,st,cs),statusBlock(plan,st),
+  return h('div',null,header(now,today,plan,st,cs),statusBlock(plan,st),healthWarn(now),
     next&&!plan.floor.paused?h('div',{class:'sub'},'Next: '+next.n+(next.kind==='time'?' · '+dur(next.todayLeft):'')):null,
     (()=>{const n=noticedNow(today,now);return n.length?h('p',{class:'noticed'},n[0].text):null})(),
     reviewCard(today,now),
     linkAsk(),suggestBlock(now),
     h('section',null,timerBlock(now)),
-    h('section',null,h('h2',{class:'lab'},'This week'),plan.goals.map(g=>goalRow(g,today))));
+    h('section',null,h('h2',{class:'lab'},'This week'),plan.goals.map(g=>goalRow(g,today))),healthLine(now));
 }
 function weekView(now,today){
   const plan=planFor(log,today,now),days=plan.week,L=['M','T','W','T','F','S','S'];
@@ -340,7 +368,7 @@ function timeEditor(x,cs,nameOf,{okLabel='Save',onSave,onCancel,extra=null}){
 }
 function editRow(s,cs,nameOf){
   return timeEditor(s,cs,nameOf,{onCancel:()=>{editId=null;draw()},extra:h('button',{class:'link',onclick:()=>{editId=null;deleteSpan(s)}},'Delete'),
-    onSave:v=>{const old=Object.assign({},s);log.edit(s.id,v);editId=null;persist();showToast('Saved',()=>{log.edit(s.id,{cat:old.cat,start:old.start,end:old.end});persist();draw()});draw()}});
+    onSave:v=>{const old=Object.assign({},s);if(v.start>s.start||v.end<s.end)noteSkip(log,s);log.edit(s.id,v);editId=null;persist();showToast('Saved',()=>{log.edit(s.id,{cat:old.cat,start:old.start,end:old.end});dropSkip(log,s);persist();draw()});draw()}});
 }
 let logDay=null,blocksOpen=false;
 const svgEl=(tag,attrs,...kids)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs||{})e.setAttribute(k,attrs[k]);kids.forEach(c=>c&&e.append(c));return e};
@@ -422,7 +450,7 @@ function macSection(){
   const on=ui.get('link')==='1',last=+ui.get('link-last')||0;
   const status={ok:last?'Last checked '+hhmm(last)+'.':'',ask:'The browser needs one tap to read it again: use "Check now".',denied:'The browser blocked the file. Disconnect and connect it again.',missing:'The file is missing. Is the helper running?',big:'That file is too big.',none:''}[linkState]||'';
   return h('section',null,lab,
-    h('div',{class:'sub'},on?'Connected to one file. The app reads only that file, only while it is open, and adds only coding time that overlaps nothing you logged. '+status
+    h('div',{class:'sub'},on?'Connected to one file. The app reads only that file, only while it is open, and adds only time that nothing you logged already covers. '+status
       :'Connect the helper\'s file once (DailyTracker folder, coding.ics) and your computer time arrives here by itself. Nothing else on your computer is opened.'),
     on?h('div',{class:'logrow'},h('span',null,'Add what it finds automatically'),h('button',{class:'btn alt','aria-label':'Add what it finds automatically','aria-pressed':String(autoOn()),onclick:()=>{ui.set('auto',autoOn()?'0':'1');draw()}},autoOn()?'On':'Off')):null,
     h('div',{class:'row',style:'margin-top:10px'},on?[h('button',{class:'btn alt',onclick:()=>checkLink({withTap:true,force:true})},'Check now'),h('button',{class:'link',onclick:disconnectLink},'Disconnect')]:h('button',{class:'btn alt',onclick:connectLink},'Connect helper file')));
@@ -452,7 +480,9 @@ function settingsView(){
     h('section',null,h('h2',{class:'lab'},'Streak'),isPaused(meta,log)?h('div',null,h('div',{class:'sub'},'Paused at '+streak(log,key(new Date()),Date.now()).current+' days while you try the new tracker. It neither counts nor breaks. When you are ready, start counting from today.'),
       h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn alt',onclick:()=>{if(!confirm('Start counting your streak from today? Days from today on count again, and a missed day will reset it.'))return;const m=resumeStreak(ls,log,meta);if(m){persist();meta=m;showToast('Streak counting from today')}else showToast('Could not save that');draw()}},'Start counting from today'))):h('div',{class:'sub'},'Counting normally. A missed day resets it; rest and sick days never do.')),
     h('section',null,h('h2',{class:'lab'},'Your data'),h('div',{class:'sub'},'Everything stays on this device. A backup is one file you keep; restoring it only adds, it never erases newer work.'),
-      h('div',{class:'row',style:'margin-top:10px'},fileIn,h('button',{class:'btn alt',onclick:download},'Download backup'),h('button',{class:'btn alt',onclick:()=>fileIn.click()},'Restore backup'))));
+      h('div',{class:'row',style:'margin-top:10px'},fileIn,h('button',{class:'btn alt',onclick:download},'Download backup'),h('button',{class:'btn alt',onclick:()=>fileIn.click()},'Restore backup')),
+      h('div',{class:'sub',style:'margin-top:14px'},copies.length?'Automatic copies: one a day, the last 14 days, kept on this device. "Bring back" adds what has gone missing since then and changes nothing else.':'An automatic copy is made every day once you have logged something.'),
+      copies.length?h('details',{class:'blocks'},h('summary',null,copies.length+(copies.length===1?' copy':' copies')+' · newest '+ago(copies[0].at,Date.now())),copies.map(c=>h('div',{class:'logrow'},h('span',null,longDate(fk(c.day))+' ',h('span',{class:'t'},c.n+' blocks')),h('button',{class:'link','aria-label':'Bring back from '+longDate(fk(c.day)),onclick:()=>useCopy(c.day)},'Bring back')))):null));
 }
 function draw(){
   const now=Date.now(),today=key(new Date(now));
@@ -467,17 +497,25 @@ function tick(){const c=document.getElementById('clock');if(c&&c.dataset.live){c
 
 /* ---------- start ---------- */
 try{
+  let had=false;try{had=Array.isArray(JSON.parse(ls.getItem(K.events)))}catch(e){}
   const r=firstRun(ls);log=r.log;meta=r.meta;
   if(ensureCats(log))persist();
   const sig=parseSignal(location.search);if(sig){recordSignal(log,sig);try{history.replaceState(null,'',location.pathname)}catch(e){}persist()}
-  {const got=[];if(pairSignals(log,Date.now(),{auto:autoOn(),added:got}))persist();if(got.length){const tot=got.reduce((a,x)=>a+(x.end-x.start),0);setTimeout(()=>{showToast('Added '+dur(tot/3600000)+' from your phone ('+got[0].place+')',()=>{got.forEach(x=>log.remove(x.id));persist();draw()})},600)}}
-  window.__dt={get log(){return log},draw,flush,startTimer,quickAdd,checkLink,syncNow};
+  pairPhone();
+  window.__dt={get log(){return log},draw,flush,startTimer,quickAdd,checkLink,syncNow,autoCopy};
   checkLink();
   syncNow(false);
   draw();
+  /* the saved data is gone or unreadable but an automatic copy exists: use it, then make today's copy */
+  (async()=>{
+    if(!had){const l=await snapList(),old=l.length?await snapGet(l[0].day):null;if(old){const n=log.merge(old);if(n){persist();showToast('Your data was missing here. Restored it from the copy of '+longDate(fk(l[0].day))+'.')}}}
+    await autoCopy();draw();
+  })();
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}      /* ask the browser not to clear this app's data when space is low */
+  setInterval(()=>{const n=Date.now();if(n-lastBeat>5*60000)awakeSince=n;lastBeat=n;autoCopy()},60000);
   setInterval(tick,1000);
   setInterval(()=>{if(document.visibilityState==='visible'&&!document.activeElement.matches('input'))draw()},30000);
-  setInterval(()=>{if(document.visibilityState==='visible')checkLink()},120000);
+  setInterval(()=>checkLink(),120000);      /* also in the background, so your phone hears from the Mac while you work in other apps */
   /* while the app is open, check for news from your other devices every 20 s (one tiny request when nothing changed) */
   setInterval(()=>{if(document.visibilityState==='visible')syncNow(false)},20000);
   window.addEventListener('online',()=>syncNow(false));
