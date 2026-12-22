@@ -188,3 +188,8 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - `core/plans.js`: one typed line -> plan (new event kind `plan`), free/busy outlook for 7 days, clash note, days off = Rest (your own choice for a day always wins; leaving a holiday early keeps past days protected).
 - Also fixed: a message disappearing while you were typing in an edit form could put that text in the wrong box.
 - Tests: plans.test.mjs; 166 in 4 time zones.
+
+## Clear "What was this?" (22 Dec) — owner could not tell the day, am or pm, or what it had been
+- Day in words, am/pm across the app, websites with minutes, context before/after, Not sure, It was a mix, learning per website (stored as a scrambled id), scattered bits not asked, questions expire after a day.
+- Helper: optional `dt-site.sh` (owner agreed to website names); separate `sites.log`, 3 days; exporter adds `X-DT-SITES` to questions only.
+- Tests: sites.test.mjs.

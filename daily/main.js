@@ -10,9 +10,9 @@ import {dayStack,catTotals,trend,hourGrid,rhythm,colorMap} from './core/dash.js'
 import * as T from './core/timer.js';
 import {parseQuick,catsFromLog} from './core/quickadd.js';
 import {ev} from './core/events.js';
-import {clock,dur,num1,longDate,hhmm} from './core/format.js';
+import {clock,dur,num1,longDate,hhmm,say,sayMs,sayRange,dayWords} from './core/format.js';
 import {noticed,weeklyReview} from './core/insights.js';
-import {pending,accept,dismiss,importICS,isHelperFile,parseSignal,recordSignal,pairSignals,askParts,noteSkip,dropSkip,helperSeen} from './core/ingest.js';
+import {pending,accept,dismiss,importICS,isHelperFile,parseSignal,recordSignal,pairSignals,askParts,askSites,usual,guess,learn,mainSites,acceptSplit,noteSkip,dropSkip,helperSeen} from './core/ingest.js';
 import {parsePlan,addPlan,upcoming,keepPast,clashes,outlook,DAY_FROM} from './core/plans.js';
 import {health,ago} from './core/health.js';
 import {snapList,snapGet,snapSave,bringBack} from './core/snap.js';
@@ -62,24 +62,52 @@ function quickAdd(text){
   if(!r.ok){addMsg=r.error;draw();return false}
   const s=ev('span',{cat:r.cat,start:r.start,end:r.end,src:'quick'});log.add(s);addMsg='';persist();
   showToast('Added '+dur(r.minutes/60)+' · '+r.catName+(r.approx?' (time of day guessed)':''),()=>{log.remove(s.id);persist();draw()});draw();return true}
-let sugEdit=null;
+let sugEdit=null,sugSplit=null;
 function doAccept(sg,adjust,o={}){
   if(adjust){sugEdit=sg.id;draw();return}
-  sugEdit=null;
-  const r=accept(log,sg.id,o);persist();
-  if(r.ok){const orig=sg,got=r.spans||[r.span];showToast('Added '+dur(got.reduce((a,x)=>a+(x.end-x.start),0)/3600000),()=>{got.forEach(x=>log.remove(x.id));log.restore(orig);persist();draw()})}else showToast(r.error);draw()}
-function doDismiss(sg){dismiss(log,sg.id);persist();showToast('Dismissed',()=>{log.restore(sg);persist();draw()});draw()}
+  sugEdit=null;sugSplit=null;
+  const main=sg.ask?mainSites(log,sg):[],r=o.pick?acceptSplit(log,sg.id,o.pick):accept(log,sg.id,o);
+  if(r.ok){const undo=[];
+    if(o.pick)Object.keys(o.pick).forEach(l=>undo.push(learn(log,[l],o.pick[l]||'none')));else if(sg.ask&&o.cat)undo.push(learn(log,main,o.cat));
+    const got=r.spans||[r.span];persist();showToast('Added '+dur(got.reduce((a,x)=>a+(x.end-x.start),0)/3600000),()=>{got.forEach(x=>log.remove(x.id));undo.forEach(f=>f());log.restore(sg);persist();draw()})}else{persist();showToast(r.error)}
+  draw()}
+/* "Not work" is an answer (the tracker learns from it); "Not sure" teaches nothing */
+function doDismiss(sg,unsure){const undo=sg.ask&&!unsure?learn(log,mainSites(log,sg),'none'):()=>{};dismiss(log,sg.id);sugSplit=null;persist();showToast(unsure?'Skipped':'Dismissed',()=>{undo();log.restore(sg);persist();draw()});draw()}
+/* the question card: which day, what time, what was on screen and what you did around it */
+const SITE={'youtube.com':'YouTube','m.youtube.com':'YouTube','studio.youtube.com':'YouTube Studio','docs.google.com':'Google Docs','drive.google.com':'Google Drive','mail.google.com':'Gmail','calendar.google.com':'Google Calendar','google.com':'Google Search','google.co.uk':'Google Search','github.com':'GitHub','chatgpt.com':'ChatGPT','claude.ai':'Claude','x.com':'X','twitter.com':'X','instagram.com':'Instagram','tiktok.com':'TikTok','reddit.com':'Reddit','linkedin.com':'LinkedIn','en.wikipedia.org':'Wikipedia','canva.com':'Canva','notion.so':'Notion','netflix.com':'Netflix','supabase.com':'Supabase','Google Chrome':'Chrome','niuresabin-commits.github.io':'Daily Tracker'};
+const siteName=l=>Object.prototype.hasOwnProperty.call(SITE,l)?SITE[l]:l;
+function around(sg,nameOf){
+  const sp=log.live('span').filter(s=>s.end>s.start).sort((a,b)=>a.start-b.start),N=20*60e3;
+  let i=sp.length-1;while(i>=0&&sp[i].end>sg.start+60e3)i--;
+  if(i>=0&&sg.start-sp[i].end<=N){const c=sp[i].cat;let t=0,at=sp[i].end;for(;i>=0&&sp[i].cat===c&&at-sp[i].end<=N;i--){t+=sp[i].end-sp[i].start;at=sp[i].start}return'Right after '+dur(t/36e5)+' of '+nameOf(c)+'.'}
+  const nx=sp.find(s=>s.start>=sg.end-60e3);return nx&&nx.start-sg.end<=N?'Just before '+nameOf(nx.cat)+'.':'';
+}
+function askBody(sg,cs,nameOf,now){
+  const tot=askParts(log,sg,now).reduce((a,[x,y])=>a+(y-x),0),sites=askSites(log,sg,now),named=sites.filter(x=>x.l!=='Google Chrome'),apps=(sg.note||'your research apps').split(' + ').map(siteName).join(' and ');
+  const g=guess(log,sg,now),gc=cs.find(c=>c.id===g),order=gc?[gc,...cs.filter(c=>c!==gc)]:cs,ctx=around(sg,nameOf),min=ms=>Math.max(1,Math.round(ms/6e4))+' min';
+  const head=[h('div',{class:'n'},'What was this?'),h('div',{style:'margin-top:4px'},dayWords(sg.start,now)+', '+sayRange(sg.start,sg.end)),
+    h('div',{class:'sub'},dur(tot/36e5)+' in '+apps+(tot<(sg.end-sg.start)*.8?', on and off':'')+'.'+(ctx?' '+ctx:'')),
+    named.length?h('div',{class:'sites'},sites.slice(0,4).map(x=>h('span',null,siteName(x.l)+' ',h('span',{class:'t'},min(x.ms)))),sites.length>4?h('span',{class:'t'},'+'+(sites.length-4)+' more'):null):null];
+  if(sugSplit&&sugSplit.id===sg.id){
+    const top=sites.slice(0,6),rest=sites.slice(6),pk=sugSplit.pick;
+    const row=(l,name,ms)=>h('div',{class:'logrow'},h('span',{style:'min-width:0;overflow-wrap:anywhere'},name+' ',h('span',{class:'t'},min(ms))),h('select',{class:'pill','aria-label':'What '+name+' was',onchange:e=>{pk[l]=e.target.value}},h('option',{value:'none',selected:!pk[l]||pk[l]==='none'},'Not work'),cs.map(c=>h('option',{value:c.id,selected:pk[l]===c.id},c.n))));
+    return h('div',{class:'goal'},head.slice(0,3),top.map(x=>row(x.l,siteName(x.l),x.ms)),rest.length?row('~','Everything else',rest.reduce((a,x)=>a+x.ms,0)):null,
+      h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn',onclick:()=>{const p=Object.assign({},pk);top.forEach(x=>{if(!p[x.l])p[x.l]='none'});doAcceptSplit(sg,p,rest)}},'Save'),h('button',{class:'link',onclick:()=>{sugSplit=null;draw()}},'Cancel')));
+  }
+  return h('div',{class:'goal'},head,g?h('div',{class:'sub',style:'color:#111'},'You usually say '+(gc?gc.n:'Not work')+'.'):null,
+    h('div',{class:'chips',role:'group','aria-label':'What it was'},order.map(c=>h('button',{class:'chip'+(c===gc?' best':''),onclick:()=>doAccept(sg,false,{cat:c.id})},c.n))),
+    h('div',{class:'row'},h('button',{class:'link',onclick:()=>doDismiss(sg)},'Not work'),h('button',{class:'link',onclick:()=>doDismiss(sg,true)},'Not sure'),
+      sites.length>1?h('button',{class:'link',onclick:()=>{sugSplit={id:sg.id,pick:{}};sites.slice(0,6).forEach(x=>{const u=usual(log,x.l);sugSplit.pick[x.l]=u&&(u==='none'||cs.some(c=>c.id===u))?u:'none'});draw()}},'It was a mix'):null,
+      h('button',{class:'link',onclick:()=>doAccept(sg,true)},'Change times')));
+}
+function doAcceptSplit(sg,pick,rest){const all=Object.assign({},pick);rest.forEach(x=>{all[x.l]=pick['~']||'none'});delete all['~'];doAccept(sg,false,{pick:all})}
 function suggestBlock(now){
   const all=pending(log,now);if(!all.length)return null;const cs=cats(),nameOf=id=>(cs.find(c=>c.id===id)||{n:'Other'}).n;
   const asks=all.filter(x=>x.ask),list=all.filter(x=>!x.ask);
-  const askCard=sg=>sg.id===sugEdit?timeEditor(Object.assign({},sg,{cat:currentCat()}),cs,nameOf,{okLabel:'Add',onCancel:()=>{sugEdit=null;draw()},onSave:v=>doAccept(sg,false,v)}):h('div',{class:'goal'},
-    h('div',{class:'h'},h('span',{class:'n'},'What was this?'),h('span',{class:'v'},hhmm(sg.start)+'–'+hhmm(sg.end)+' · '+dur(askParts(log,sg,now).reduce((a,[x,y])=>a+(y-x),0)/3600000))),
-    h('div',{class:'sub'},'Your Mac saw '+(sg.note||'research apps')+' and nothing logged. Tap what it was. Breaks are not counted.'),
-    h('div',{class:'chips',role:'group','aria-label':'What it was'},cs.map(c=>h('button',{class:'chip',onclick:()=>doAccept(sg,false,{cat:c.id})},c.n))),
-    h('div',{class:'row'},h('button',{class:'link',onclick:()=>doDismiss(sg)},'Not work'),h('button',{class:'link',onclick:()=>doAccept(sg,true)},'Change times')));
+  const askCard=sg=>sg.id===sugEdit?timeEditor(Object.assign({},sg,{cat:currentCat()}),cs,nameOf,{okLabel:'Add',onCancel:()=>{sugEdit=null;draw()},onSave:v=>doAccept(sg,false,v)}):askBody(sg,cs,nameOf,now);
   const card=sg=>sg.id===sugEdit?timeEditor(sg,cs,nameOf,{okLabel:'Add',onCancel:()=>{sugEdit=null;draw()},onSave:v=>doAccept(sg,false,v)}):h('div',{class:'goal'},
-    h('div',{class:'h'},h('span',{class:'n'},nameOf(sg.cat)),h('span',{class:'v'},hhmm(sg.start)+'–'+hhmm(sg.end)+' · '+dur((sg.end-sg.start)/3600000))),
-    h('div',{class:'sub'},(sg.src==='phone'?'From your phone':sg.src==='helper'?'From your Mac':'From your calendar')+(sg.note?' · '+sg.note:'')),
+    h('div',{class:'h'},h('span',{class:'n'},nameOf(sg.cat)),h('span',{class:'v'},dayWords(sg.start,now)+' · '+dur((sg.end-sg.start)/3600000))),
+    h('div',{class:'sub'},sayRange(sg.start,sg.end)+' · '+(sg.src==='phone'?'from your phone':sg.src==='helper'?'from your Mac':'from your calendar')+(sg.note?' · '+sg.note:'')),
     h('div',{class:'row'},h('button',{class:'btn',onclick:()=>doAccept(sg,false)},'Add'),h('button',{class:'btn alt',onclick:()=>doAccept(sg,true)},'Change'),h('button',{class:'link',onclick:()=>doDismiss(sg)},'Dismiss')));
   const room=Math.max(0,3-Math.min(2,asks.length));
   return h('section',null,h('h2',{class:'lab'},'Found for you'),asks.slice(0,2).map(askCard),list.slice(0,room).map(card),
@@ -215,14 +243,14 @@ function gymSection(){
     h('button',{class:'btn alt',onclick:()=>{try{navigator.clipboard.writeText(u).then(()=>showToast('Copied'),()=>showToast('Press and hold the link to copy it'))}catch(e){showToast('Press and hold the link to copy it')}}},'Copy'))};
   return h('section',null,h('h2',{class:'lab'},'Gym from your iPhone'),
     h('div',{class:'sub'},'Your iPhone can notice when you arrive at and leave the gym, and the gym time is then added by itself (with Undo). The links below contain no location: your phone decides when you were there, and this app never asks for location.'),
-    h('div',{class:'sub',style:'margin-top:6px;color:#111'},(()=>{const l=log.live('signal').sort((a,b)=>b.at-a.at)[0];return l?'Last heard from your phone: '+(l.type==='arrive'?'arrived':'left')+' '+longDate(new Date(l.at))+' '+hhmm(l.at)+'.':'Nothing heard from your phone yet.'})()),
+    h('div',{class:'sub',style:'margin-top:6px;color:#111'},(()=>{const l=log.live('signal').sort((a,b)=>b.at-a.at)[0];return l?'Last heard from your phone: '+(l.type==='arrive'?'arrived':'left')+' '+longDate(new Date(l.at))+' '+sayMs(l.at)+'.':'Nothing heard from your phone yet.'})()),
     link('When I arrive','arrive.gym'),link('When I leave','leave.gym'),
     h('div',{class:'sub',style:'margin-top:8px'},'In the Shortcuts app: Automation → + → Arrive (choose your gym) → Open URLs → paste the first link. Do the same with Leave and the second link. If the time does not appear here, iOS opened the link in Safari: turn on sync there too (Settings → Sync).'));
 }
 function syncSection(){
   const c=syncCfg(),lab=h('h2',{class:'lab'},'Sync between your devices');
   if(c&&c.on){
-    const when=c.last?'Last synced '+(key(new Date(c.last))===key(new Date())?hhmm(c.last):longDate(new Date(c.last))+' '+hhmm(c.last))+'.':'Not synced yet.';
+    const when=c.last?'Last synced '+(key(new Date(c.last))===key(new Date())?sayMs(c.last):longDate(new Date(c.last))+' '+sayMs(c.last))+'.':'Not synced yet.';
     return h('section',null,lab,h('div',{class:'sub'},'On for '+c.email+'. '+when+' Your data is scrambled on this device before it leaves; the server only sees noise.'),
       c.err?h('div',{class:'err',role:'status'},c.err):null,
       h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn alt',disabled:syncBusy,onclick:()=>syncNow(true)},syncBusy?'Syncing…':'Sync now'),h('button',{class:'link',onclick:turnOffSync},'Turn off on this device')));
@@ -314,7 +342,7 @@ function reviewCard(today,now){
     const names=catNames(log),tot=sp.reduce((a,x)=>a+(Math.min(x.end,now)-x.start),0)/36e5;
     return h('section',null,h('h2',{class:'lab'},'Check what your Mac added'),
       h('div',{class:'goal'},h('div',{class:'h'},h('span',{class:'n'},(day===today?'Today':'Yesterday')+' · '+dur(tot)),h('span',{class:'v'},sp.length+(sp.length>1?' blocks':' block'))),
-        h('div',{class:'sub'},sp.slice(0,4).map(x=>(names[x.cat]||'Other')+' '+hhmm(x.start)+'–'+hhmm(x.end)).join(' · ')+(sp.length>4?' · …':'')),
+        h('div',{class:'sub'},sp.slice(0,4).map(x=>(names[x.cat]||'Other')+' '+sayRange(x.start,x.end)).join(' · ')+(sp.length>4?' · …':'')),
         h('div',{class:'row'},h('button',{class:'btn',onclick:()=>{log.put(ev('metric',{id:'ack:'+day,name:'review',day,value:1}));persist();showToast('Thanks, noted',()=>{log.remove('ack:'+day);persist();draw()});draw()}},'Looks right'),
           h('button',{class:'btn alt',onclick:()=>{tab='log';draw();window.scrollTo(0,0)}},'Change something'))));
   }
@@ -418,7 +446,7 @@ function trendCard(tr,today){
 let planMsg='',planEdit=null,planDay=null;
 const mm=x=>{const q=((x%1440)+1440)%1440,p=n=>(n<10?'0':'')+n;return p(Math.floor(q/60))+':'+p(q%60)};
 const shortDate=k=>longDate(fk(k)).replace(/^(\w{3})\w*/,'$1');
-const planWhen=(p,today)=>{const d=k=>k===today?'Today':k===addk(today,1)?'Tomorrow':shortDate(k);return d(p.day)+(p.to>p.day?' to '+d(p.to):'')+(p.from==null?'':' · '+mm(p.from)+(p.open?'':'–'+mm(p.till)))};
+const planWhen=(p,today)=>{const d=k=>k===today?'Today':k===addk(today,1)?'Tomorrow':shortDate(k);return d(p.day)+(p.to>p.day?' to '+d(p.to):'')+(p.from==null?'':' · '+say(p.from)+(p.open?'':' – '+say(p.till)))};
 const inDays=(p,today)=>{const n=Math.round((fk(p.day)-fk(today))/864e5);return n<0?'now':n===0?'today':n===1?'tomorrow':n<14?'in '+n+' days':'in '+Math.round(n/7)+' weeks'};
 function addPlanText(text){
   const r=parsePlan(text,Date.now());if(!r.ok){planMsg=r.error;draw();return false}
@@ -439,19 +467,19 @@ function planEditor(p,today){
     h('div',{class:'row'},h('button',{class:'btn',onclick:save},'Save'),h('button',{class:'link',onclick:()=>{planEdit=null;draw()}},'Cancel'),h('button',{class:'link',onclick:()=>removePlan(p)},'Remove')));
 }
 function freeCard(now,today){
-  const o=outlook(log,today,now,7),rh=rhythm(log,today,now,28),pick=o.days.find(d=>d.day===planDay)||o.days[0],hrs=Array.from({length:24-DAY_FROM},(_,i)=>i+DAY_FROM),t=x=>mm(x*60);
-  const say=d=>{const tm=d.plans.filter(p=>p.from!=null),bits=d.plans.map(p=>p.n+(p.from==null?'':p.day<d.day&&p.to<d.day?' (until '+mm(p.till)+')':' '+mm(p.from)));
+  const o=outlook(log,today,now,7),rh=rhythm(log,today,now,28),pick=o.days.find(d=>d.day===planDay)||o.days[0],hrs=Array.from({length:24-DAY_FROM},(_,i)=>i+DAY_FROM),t=x=>say(x*60);
+  const tell=d=>{const tm=d.plans.filter(p=>p.from!=null),bits=d.plans.map(p=>p.n+(p.from==null?'':p.day<d.day&&p.to<d.day?' (until '+say(p.till)+')':' '+say(p.from)));
     return h('div',{class:'pick'},h('div',{class:'ph'},h('span',null,d.day===today?'Today':longDate(fk(d.day)))),
-      h('div',{class:'sub'},d.off?'Day off.':d.free.length?'Free '+d.free.map(([a,b])=>t(a)+'–'+t(b)).join(' and ')+'.':d.day===today&&new Date(now).getHours()>=21?'The day is nearly over.':tm.length?'Busy: plans and your usual work fill the day.':'Usually a full work day.'),
+      h('div',{class:'sub'},d.off?'Day off.':d.free.length?'Free '+d.free.map(([a,b])=>t(a)+' – '+t(b)).join(' and ')+'.':d.day===today&&new Date(now).getHours()>=21?'The day is nearly over.':tm.length?'Busy: plans and your usual work fill the day.':'Usually a full work day.'),
       bits.length?h('div',{class:'sub',style:'color:#111'},bits.join(' · ')):null)};
   return h('section',{class:'glass'},h('h2',{class:'lab'},'When you are free'),
     o.part?h('div',{class:'big'},o.part):h('div',{class:'big'},'Next 7 days'),
     h('div',{class:'sub'},o.part?'are usually your free time'+(rh?' · you are busiest around '+t(rh.pk):'')+'.':'After a week of logging, this also shows when you usually work.'),
     h('div',{class:'heat'},o.days.map(d=>h('button',{class:'hr hb'+(d===pick?' on':''),'aria-pressed':String(d===pick),'aria-label':longDate(fk(d.day))+': '+(d.off?'day off':d.free.length?'free '+d.free.map(([a,b])=>t(a)+' to '+t(b)).join(' and '):'busy')+(d.plans.length?'. '+d.plans.map(p=>p.n).join(', '):''),onclick:()=>{planDay=d.day;draw()}},
       h('span',{class:'hl'+(d.day===today?' today':'')},shortDay(d.day)),h('span',{class:'cells wide'},hrs.map(x=>h('i',{style:d.plan[x]>0?'background:#f47230':d.use[x]>=.15?'background:rgba(37,125,224,'+(.1+.75*d.use[x]).toFixed(2)+')':''}))))),
-      h('div',{class:'hr'},h('span',{class:'hl'}),h('div',{class:'hax wide'},[8,12,16,20].map(x=>h('span',{style:'grid-column:'+(x-DAY_FROM+1)},String(x))))),
+      h('div',{class:'hr'},h('span',{class:'hl'}),h('div',{class:'hax wide'},[8,12,16,20].map(x=>h('span',{style:'grid-column:'+(x-DAY_FROM+1)},x%12+0===0?'12 pm':x%12+(x<12?' am':' pm'))))),
       h('div',{class:'key'},h('span',null,dot('#f47230'),'Plans'),o.known?h('span',null,dot('#7db1ec'),'You usually work'):null,h('span',null,dot('#e3e3e6'),'Free'))),
-    say(pick));
+    tell(pick));
 }
 function planView(now,today){
   const list=upcoming(log,now),inp=h('input',{type:'text',maxlength:'120',placeholder:'party sat 8pm','aria-label':'Add a plan',autocomplete:'off',enterkeyhint:'done'});
@@ -463,13 +491,13 @@ function planView(now,today){
       h('span',{style:'min-width:0;overflow-wrap:anywhere'},h('span',{class:'n'},p.n),h('br'),h('span',{class:'t'},planWhen(p,today)+(p.off?' · days off':''))),h('span',{class:'t',style:'white-space:nowrap'},inDays(p,today)))):h('div',{class:'empty'},'Nothing planned yet.')));
 }
 function rhythmCard(grid,rh,today){
-  if(!rh)return null;const p2=n=>(n<10?'0':'')+n,pk=rh.pk,t=n=>p2(n%24)+':00';
+  if(!rh)return null;const pk=rh.pk,t=n=>say(n*60);
   return h('section',{class:'glass'},h('h2',{class:'lab'},'When you work'),h('div',{class:'big'},t(pk)),
     h('div',{class:'sub'},'is your busiest hour · you worked in it on '+rh.daysActive+' of the last '+rh.n+' days'),
     rh.hi-rh.lo>=2?h('div',{class:'sub'},'Most of your time falls between '+t(rh.lo)+' and '+t(rh.hi)+'.'):null,
     h('div',{class:'heat',role:'img','aria-label':'Which hours of the day you worked, last 7 days. Busiest hour over four weeks: '+t(pk)+'.'},
       grid.map(r=>h('div',{class:'hr'},h('span',{class:'hl'+(r.day===today?' today':'')},shortDay(r.day)),h('div',{class:'cells'},r.min.map(m=>h('i',{style:m>0?'background:rgba(37,125,224,'+(0.14+0.8*Math.min(1,m/60)).toFixed(2)+')':''})))))),
-    h('div',{class:'hr'},h('span',{class:'hl'}),h('div',{class:'hax'},['0','6','12','18'].map((t,i)=>h('span',{style:'grid-column:'+(i*6+1)},t)))));
+    h('div',{class:'hr'},h('span',{class:'hl'}),h('div',{class:'hax'},['12 am','6 am','12 pm','6 pm'].map((t,i)=>h('span',{style:'grid-column:'+(i*6+1)},t)))));
 }
 function logView(now,today){
   const names=catNames(log),nameOf=id=>names[id]||'Other',cs=cats();
@@ -482,9 +510,9 @@ function logView(now,today){
   const col=colorMap(cs,[...used]),any=stack.some(d=>d.total>0);
   const blocks=h('details',{class:'blocks',open:blocksOpen||!!editId,ontoggle:e=>{blocksOpen=e.target.open}},h('summary',null,'Edit blocks',h('span',{class:'t'},' · tap one to change it')),
     days.length?days.map(d=>h('section',null,h('h2',{class:'lab day'},h('span',null,dayName(d.k,today)),h('span',null,dur(d.tot/36e5))),
-      d.list.map(s=>s.id===editId?editRow(s,cs,nameOf):h('button',{class:'logrow tap','aria-label':'Change '+nameOf(s.cat)+' '+hhmm(s.start),onclick:()=>{editId=s.id;draw()}},
+      d.list.map(s=>s.id===editId?editRow(s,cs,nameOf):h('button',{class:'logrow tap','aria-label':'Change '+nameOf(s.cat)+' '+sayMs(s.start),onclick:()=>{editId=s.id;draw()}},
         h('span',null,dot(col[s.cat]||'#9aa0a6'),h('span',{class:'n'},nameOf(s.cat)),s.src==='helper'?h('span',{class:'t'},' · from your Mac'):s.src==='phone'?h('span',{class:'t'},' · from your phone'):null),
-        h('span',{class:'t'},hhmm(s.start)+'–'+hhmm(Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/36e5)))))):h('div',{class:'empty'},'Nothing logged in the last 7 days.'));
+        h('span',{class:'t'},sayRange(s.start,Math.min(s.end,now))+' · '+dur((Math.min(s.end,now)-s.start)/36e5)))))):h('div',{class:'empty'},'Nothing logged in the last 7 days.'));
   return h('div',{class:'dash'},h('h1',{class:'date'},'Log'),
     any?[heroCard(stack,prev,today,col,names),whereCard(stack,col,names),trendCard(trend(log,today,now,28),today),rhythmCard(hourGrid(log,today,now,7),rhythm(log,today,now,28),today)]
        :h('section',{class:'glass'},h('div',{class:'big'},'Nothing yet'),h('div',{class:'sub'},'Start the timer or type something like "dev 2h" on Today. Charts appear here.')),
@@ -498,10 +526,11 @@ function macSection(){
   const lab=h('h2',{class:'lab'},'Mac helper');
   if(!linkSupported())return h('section',null,lab,h('div',{class:'sub'},'Automatic reading works in Chrome on a computer. Here you can still pick the helper file by hand (Log tab).'));
   const on=ui.get('link')==='1',last=+ui.get('link-last')||0;
-  const status={ok:last?'Last checked '+hhmm(last)+'.':'',ask:'The browser needs one tap to read it again: use "Check now".',denied:'The browser blocked the file. Disconnect and connect it again.',missing:'The file is missing. Is the helper running?',big:'That file is too big.',none:''}[linkState]||'';
+  const status={ok:last?'Last checked '+sayMs(last)+'.':'',ask:'The browser needs one tap to read it again: use "Check now".',denied:'The browser blocked the file. Disconnect and connect it again.',missing:'The file is missing. Is the helper running?',big:'That file is too big.',none:''}[linkState]||'';
   return h('section',null,lab,
     h('div',{class:'sub'},on?'Connected to one file. The app reads only that file, only while it is open, and adds only time that nothing you logged already covers. '+status
       :'Connect the helper\'s file once (DailyTracker folder, coding.ics) and your computer time arrives here by itself. Nothing else on your computer is opened.'),
+    on?h('div',{class:'sub',style:'margin-top:6px'},'For Chrome it can also note website names (like youtube.com, never the page and never Incognito) so "What was this?" is easy to answer. They stay on your Mac for 3 days, except the ones in a question.'):null,
     on?h('div',{class:'logrow'},h('span',null,'Add what it finds automatically'),h('button',{class:'btn alt','aria-label':'Add what it finds automatically','aria-pressed':String(autoOn()),onclick:()=>{ui.set('auto',autoOn()?'0':'1');draw()}},autoOn()?'On':'Off')):null,
     h('div',{class:'row',style:'margin-top:10px'},on?[h('button',{class:'btn alt',onclick:()=>checkLink({withTap:true,force:true})},'Check now'),h('button',{class:'link',onclick:disconnectLink},'Disconnect')]:h('button',{class:'btn alt',onclick:connectLink},'Connect helper file')));
 }

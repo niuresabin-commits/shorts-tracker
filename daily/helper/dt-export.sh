@@ -1,12 +1,12 @@
 #!/bin/sh
 # Turns the samples into a calendar file (activity.ics) that you choose in the app: Log tab -> "Find time in a calendar file".
-# Usage: dt-export.sh [samples.log] [apps.conf] [now-epoch]   (the arguments are only for testing)
+# Usage: dt-export.sh [samples.log] [apps.conf] [now-epoch] [sites.log]   (the arguments are only for testing)
 DIR="$HOME/.daily-tracker"
-SAMPLES="${1:-$DIR/samples.log}"; CONF="${2:-$DIR/apps.conf}"; NOW="${3:-$(date +%s)}"
+SAMPLES="${1:-$DIR/samples.log}"; CONF="${2:-$DIR/apps.conf}"; NOW="${3:-$(date +%s)}"; SITES="${4:-$DIR/sites.log}"
 [ -f "$SAMPLES" ] || { echo "No samples yet." >&2; exit 1; }
 [ -f "$CONF" ] || { echo "No apps.conf found." >&2; exit 1; }
 printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//daily-tracker-helper//EN\r\n'
-/usr/bin/awk -F'|' -v now="$NOW" -v conf="$CONF" '
+/usr/bin/awk -F'|' -v now="$NOW" -v conf="$CONF" -v sites="$SITES" '
 function pad(n){return n<10?"0" n:"" n}
 function stamp(t,   z,y,era,doe,yoe,doy,mp,d,m,s){          # epoch -> 20261216T090000Z (UTC), no date/strftime needed
   s=t%86400; z=int(t/86400)+719468; era=int(z/146097); doe=z-era*146097
@@ -14,8 +14,12 @@ function stamp(t,   z,y,era,doe,yoe,doy,mp,d,m,s){          # epoch -> 20261216T
   doy=doe-(365*yoe+int(yoe/4)-int(yoe/100)); mp=int((5*doy+2)/153); d=doy-int((153*mp+2)/5)+1; m=mp<10?mp+3:mp-9; if(m<=2)y++
   return y pad(m) pad(d) "T" pad(int(s/3600)) pad(int(s%3600/60)) pad(s%60) "Z"
 }
+function where(a,b,   j,r,l,at,to,lab){       # what was in front inside a question: name@seconds-from-start+length;...
+  r=""; lab=""; for(j=1;j<=n;j++) if(K[j]=="~" && T[j]>=a && T[j]<b){ l=(APP[j]=="Google Chrome" && (T[j] in SITE))?SITE[T[j]]:APP[j]; gsub(/[;@+]/," ",l)
+    if(l==lab && T[j]-to<=GAP-60) to=T[j]+60; else { if(lab!="") r=r lab "@" at-a "+" to-at ";"; lab=l; at=T[j]; to=T[j]+60 } }
+  return r lab "@" at-a "+" to-at }
 function put(i){ print "BEGIN:VEVENT\r"; print "UID:dt-" S[i] "-" A[i] "\r"; print "DTSTART:" stamp(S[i]) "\r"; print "DTEND:" stamp(E[i]) "\r"
-  if(A[i]=="u"){ print "SUMMARY:Unsorted\r"; print "DESCRIPTION:" N[i] "\r" } else print "SUMMARY:" word[A[i]] "\r"
+  if(A[i]=="u"){ print "SUMMARY:Unsorted\r"; print "DESCRIPTION:" N[i] "\r"; print "X-DT-SITES:" where(S[i],E[i]) "\r" } else print "SUMMARY:" word[A[i]] "\r"
   print "END:VEVENT\r" }
 function session(from,to,   i,sum){          # pieces of one kind, each at most NEAR apart: they count when TOGETHER they reach MIN. Breaks are never counted.
   sum=0; for(i=from;i<=to;i++) sum+=E[Q[i]]-S[Q[i]]
@@ -26,6 +30,7 @@ BEGIN{ IDLE=300; GAP=180; MIN=600; NEAR=600; TINY=120; KEEP=14*86400
   word["dev"]="Coding"; word["study"]="Study"; word["content"]="Editing"; word["work"]="Outreach"; word["gym"]="Gym"
   while((getline line < conf)>0){ if(line ~ /^[ \t]*#/ || line !~ /=/) continue; i=index(line,"="); k=substr(line,1,i-1); v=substr(line,i+1)
     gsub(/^[ \t]+|[ \t\r]+$/,"",k); gsub(/^[ \t]+|[ \t\r]+$/,"",v); if(v in word) map[k]=v; else if(v=="support") sup[k]=1 }
+  while((getline line < sites)>0){ i=index(line,"|"); if(i>1) SITE[substr(line,1,i-1)+0]=substr(line,i+1) }
   n=0; seen=0 }
 # 1) read the samples. K[i] = the work area (an app that counts), "~" (a support app such as Chrome or ChatGPT) or "" (not counted / away)
 { t=$1+0; if(t<=0 || t<now-KEEP) next; n++; T[n]=t; K[n]=""; if($2!="") seen=t; if($3+0>=IDLE) next

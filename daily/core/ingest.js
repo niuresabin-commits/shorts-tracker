@@ -17,6 +17,8 @@ function parseWhen(val,params){
   return isFinite(t)?{t,approxZone:!m[7]&&/TZID=/i.test(params||'')}:null;
 }
 function parseDuration(v){const m=String(v).match(/^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);if(!m)return null;return((+m[1]||0)*7*864e5)+((+m[2]||0)*864e5)+((+m[3]||0)*36e5)+((+m[4]||0)*6e4)+((+m[5]||0)*1e3)}
+/* "youtube.com@0+480;docs.google.com@480+360" -> [[start,end,name],...] inside the block */
+function parseSites(v,start,end){return String(v||'').slice(0,20000).split(';').map(x=>/^(.{1,80})@(\d+)\+(\d+)$/.exec(x.trim())).filter(Boolean).map(m=>[start+m[2]*1e3,Math.min(end,start+m[2]*1e3+m[3]*1e3),m[1]]).filter(r=>r[1]>r[0]).slice(0,300)}
 export function parseICS(text){
   const res={events:[],skipped:{allDay:0,recurring:0,cancelled:0,bad:0,tooLong:0}};
   if(typeof text!=='string'||text.length>2e6)return Object.assign(res,{error:text&&text.length>2e6?'That file is too big (over 2 MB).':'That does not look like a calendar file.'});
@@ -31,13 +33,13 @@ export function parseICS(text){
         else if(!cur.start)res.skipped.bad++;else if(cur.start.allDay)res.skipped.allDay++;
         else{let end=cur.end&&!cur.end.allDay?cur.end.t:cur.dur!=null?cur.start.t+cur.dur:null;
           if(end==null||!(end>cur.start.t))res.skipped.bad++;else if(end-cur.start.t>MAXLEN)res.skipped.tooLong++;
-          else res.events.push({start:cur.start.t,end,title:unesc(cur.summary).slice(0,60),desc:unesc(cur.desc).slice(0,80),uid:String(cur.uid||'').slice(0,80)})}
+          else res.events.push({start:cur.start.t,end,title:unesc(cur.summary).slice(0,60),desc:unesc(cur.desc).slice(0,80),uid:String(cur.uid||'').slice(0,80),sites:parseSites(cur.sites,cur.start.t,end)})}
       }
       cur=null;continue}
     if(!cur)continue;
     const i=ln.indexOf(':');if(i<1)continue;const head=ln.slice(0,i),val=ln.slice(i+1),name=head.split(';')[0].toUpperCase(),params=head.slice(name.length);
     if(name==='DTSTART')cur.start=parseWhen(val,params);else if(name==='DTEND')cur.end=parseWhen(val,params);else if(name==='DURATION')cur.dur=parseDuration(val);
-    else if(name==='SUMMARY')cur.summary=val;else if(name==='DESCRIPTION')cur.desc=val;else if(name==='UID')cur.uid=val;else if(name==='RRULE')cur.rrule=true;else if(name==='STATUS'&&/CANCELLED/i.test(val))cur.cancelled=true;
+    else if(name==='SUMMARY')cur.summary=val;else if(name==='DESCRIPTION')cur.desc=val;else if(name==='X-DT-SITES')cur.sites=val;else if(name==='UID')cur.uid=val;else if(name==='RRULE')cur.rrule=true;else if(name==='STATUS'&&/CANCELLED/i.test(val))cur.cancelled=true;
   }
   return res;
 }
@@ -54,7 +56,7 @@ export function suggest(log,{id,src,start,end,area,cat,note},now=Date.now()){
   log.add(ev('suggestion',{id,src,cat:c,start,end,note:String(note||'').slice(0,60)},now));return true;
 }
 /* the parts of [start,end] that nothing you logged (spans, a running timer) and nothing you removed ("skip") already covers */
-const MIN_ASK=10*60e3,ASK_DAYS=3,MIN_PART=2*60e3,HELPER_DAYS=14,NEAR=10*60e3;
+const MIN_ASK=10*60e3,ASK_DAYS=1,MIN_PART=2*60e3,HELPER_DAYS=14,NEAR=10*60e3;
 export function uncovered(log,start,end,now,min=MIN_ASK){
   const skip=log.live('metric').filter(m=>m.name==='skip');
   const iv=intervals(log,now).concat(skip).filter(x=>x.end>start&&x.start<end).sort((a,b)=>a.start-b.start),out=[];let at=start;
@@ -67,6 +69,30 @@ export const dropSkip=(log,s,now=Date.now())=>log.remove('skip:'+s.id,now);
 const sum=parts=>parts.reduce((a,[x,y])=>a+(y-x),0);
 /* what a question is still about: its pieces, minus everything logged since it was asked */
 export const askParts=(log,s,now=Date.now())=>(Array.isArray(s.parts)?s.parts:[[s.start,s.end]]).flatMap(([a,b])=>uncovered(log,a,b,now,MIN_PART));
+/* worth a question? At least 10 minutes, and not a few minutes scattered over a long stretch: nobody remembers those */
+const worth=(s,parts)=>{const t=sum(parts);return t>=MIN_ASK&&!(t<20*60e3&&t<(s.end-s.start)/2)};
+/* minutes per website (or app) inside a question, biggest first */
+const runs=(log,s,now)=>{const p=askParts(log,s,now);return(s.sites||[]).flatMap(([a,b,l])=>p.map(([x,y])=>[Math.max(a,x),Math.min(b,y),l]).filter(r=>r[1]>r[0]))};
+export function askSites(log,s,now=Date.now()){const m={};runs(log,s,now).forEach(([a,b,l])=>{m[l]=(m[l]||0)+b-a});return Object.keys(m).map(l=>({l,ms:m[l]})).sort((a,b)=>b.ms-a.ms||(a.l<b.l?-1:1))}
+/* learning: how often you gave a website which answer. Only a scrambled id is stored, not the website's name. 'none' = not work */
+const APPS=['Google Chrome'],sid=l=>'site:'+hash(l)+hash(l+'~');
+export function learn(log,labels,cat,now=Date.now()){
+  const undo=[];labels.filter(l=>!APPS.includes(l)).forEach(l=>{const id=sid(l),old=log.get(id),n=Object.assign({},old&&old.n);n[cat]=(n[cat]||0)+1;log.put(ev('metric',{id,name:'site',n},now));undo.push(()=>old?log.edit(id,{n:old.n}):log.remove(id))});
+  return()=>undo.forEach(f=>f());
+}
+export function usual(log,l){const e=log.get(sid(l));if(!e||!e.n)return null;const a=Object.entries(e.n).sort((x,y)=>y[1]-x[1]),t=a.reduce((x,y)=>x+y[1],0);return a[0][1]>=2&&a[0][1]/t>=.7?a[0][0]:null}
+/* what this question probably is, when most of its minutes were at websites you always answer the same way */
+export function guess(log,s,now=Date.now()){const m={};let t=0;askSites(log,s,now).forEach(({l,ms})=>{t+=ms;const u=usual(log,l);if(u)m[u]=(m[u]||0)+ms});const k=Object.keys(m).sort((a,b)=>m[b]-m[a])[0];return k&&m[k]>=t*.6?k:null}
+/* websites that made up a real share of the answer (a short stop at Gmail teaches nothing) */
+export const mainSites=(log,s,now=Date.now())=>{const a=askSites(log,s,now),t=a.reduce((x,y)=>x+y.ms,0);return a.filter(x=>x.ms>=t/4).map(x=>x.l)};
+/* a different answer per website: pick = {name: category or 'none'}; names left out count as 'none' */
+export function acceptSplit(log,id,pick,now=Date.now()){
+  const s=log.get(id);if(!s)return{ok:false,error:'That suggestion is gone.'};const all=runs(log,s,now).sort((a,b)=>a[0]-b[0]),out=[];
+  askParts(log,s,now).forEach(([x,y])=>{const r=all.filter(q=>q[0]>=x&&q[1]<=y);
+    r.forEach((q,i)=>{const c=pick[q[2]],a=i?q[0]:x,b=i<r.length-1?r[i+1][0]:y;if(!c||c==='none')return;const l=out[out.length-1];if(l&&l.cat===c&&l.end===a)l.end=b;else out.push({cat:c,start:a,end:b})})});
+  if(!out.length)return{ok:false,error:'Pick at least one.'};
+  const spans=out.map(o=>ev('span',Object.assign({src:'helper'},o),now));log.remove(id,now);spans.forEach(x=>log.add(x));return{ok:true,span:spans[0],spans};
+}
 /* time at a research app (Chrome, ChatGPT) with no coding next to it: the tracker asks ONCE per stretch what it was, never decides */
 function askAbout(log,pieces,now){
   const groups=[];let made=0;
@@ -76,8 +102,8 @@ function askAbout(log,pieces,now){
     const id='S:q:'+hash(String(g.start));if(log.m.has(id))return;
     /* questions made by the previous version: answered ones stay answered, waiting ones are replaced by this one */
     const parts=g.list.map(e=>[e.start,e.end,'S:ask:'+hash(e.start+'|'+e.end+'|'+e.start)]).filter(p=>!(log.m.has(p[2])&&!log.get(p[2]))).map(p=>[p[0],p[1]]);
-    const s=ev('suggestion',{id,src:'helper',ask:true,cat:'',start:g.start,end:g.end,parts,note:[...new Set(g.list.flatMap(e=>String(e.desc||'').split(' + ')).filter(Boolean))].join(' + ').slice(0,60)},now);
-    if(sum(askParts(log,s,now))<MIN_ASK)return;
+    const s=ev('suggestion',{id,src:'helper',ask:true,cat:'',start:g.start,end:g.end,parts,note:[...new Set(g.list.flatMap(e=>String(e.desc||'').split(' + ')).filter(Boolean))].join(' + ').slice(0,60),sites:g.list.flatMap(e=>e.sites||[]).slice(0,300)},now);
+    if(!worth(s,askParts(log,s,now)))return;
     log.live('suggestion').filter(x=>x.ask&&x.id.startsWith('S:ask:')&&x.start<g.end&&x.end>g.start).forEach(x=>log.remove(x.id,now));
     log.add(s);made++;
   });
@@ -141,7 +167,7 @@ export function pairSignals(log,now=Date.now(),{auto=false,added=[]}={}){
 }
 
 /* ---------- decisions ---------- */
-export const pending=(log,now=Date.now())=>log.live('suggestion').filter(s=>s.end<=now&&(!s.ask||sum(askParts(log,s,now))>=5*60e3)).sort((a,b)=>b.end-a.end);
+export const pending=(log,now=Date.now())=>log.live('suggestion').filter(s=>s.end<=now&&(!s.ask||(s.end>now-ASK_DAYS*864e5&&worth(s,askParts(log,s,now))))).sort((a,b)=>b.end-a.end);
 export function accept(log,id,{start,end,cat}={},now=Date.now()){
   const s=log.get(id);if(!s)return{ok:false,error:'That suggestion is gone.'};
   const st=start==null?s.start:start,en=end==null?s.end:end,c=cat||s.cat;

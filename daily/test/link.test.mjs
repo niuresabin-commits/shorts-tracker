@@ -47,7 +47,7 @@ test('connect once, automatic adds, undo, timer guard, toggle, disconnect',async
     await put(p,'coding.ics',ics(B1,B2,B3,ev(4,'6T143000','6T145000'),ev(5,'6T150000','6T151500')));
     await p.click('button:has-text("Check now")');await p.waitForTimeout(150);
     assert.equal(await p.evaluate(()=>window.__dt.log.live('span').filter(s=>s.src==='helper').length),2);
-    await p.click('nav >> text=Today');assert.match(await txt(p),/From your Mac/);
+    await p.click('nav >> text=Today');assert.match(await txt(p),/from your Mac/);
     /* disconnect forgets the file, keeps the time */
     await p.click('nav >> text=Settings');await p.click('button:has-text("Disconnect")');await p.waitForFunction(()=>/Connect helper file/.test(document.getElementById('app').textContent));
     assert.equal(await p.evaluate(()=>window.__dt.log.live('span').filter(s=>s.src==='helper').length),2);

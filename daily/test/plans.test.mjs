@@ -49,13 +49,13 @@ test('in the browser: add, Today line, change, day off, remove, undo; typing sur
     const ctx=await b.newContext({timezoneId:'Europe/London',serviceWorkers:'block',viewport:{width:320,height:700}}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));
     await p.clock.install({time:new Date('2026-12-22T14:00:00Z')});await p.goto(srv.url+'daily/index.html');await p.waitForSelector('.status');await p.click('nav >> text=Plan');
     const box='input[aria-label="Add a plan"]';await p.fill(box,'party');await p.click('button:text-is("Add")');assert.match(await p.textContent('.err'),/When is it/);
-    await p.fill(box,'party sat 8pm');await p.press(box,'Enter');await p.waitForSelector('.toast');assert.equal(await p.inputValue(box),'');assert.match(await p.textContent('#app'),/Sat 26 Dec · 20:00/);
+    await p.fill(box,'party sat 8pm');await p.press(box,'Enter');await p.waitForSelector('.toast');assert.equal(await p.inputValue(box),'');assert.match(await p.textContent('#app'),/Sat 26 Dec · 8 pm/);
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    await p.click('nav >> text=Today');assert.match(await p.textContent('.soon'),/Party · Sat 26 Dec · 20:00/);await p.click('.soon');
+    await p.click('nav >> text=Today');assert.match(await p.textContent('.soon'),/Party · Sat 26 Dec · 8 pm/);await p.click('.soon');
     await p.click('button[aria-label="Change Party"]');await p.fill('input[aria-label="Name"]','Big party');await p.focus('input[aria-label="Ends"]');await p.fill('input[aria-label="Ends"]','01:00');await p.evaluate(()=>window.__dt.draw());
     assert.equal(await p.inputValue('input[aria-label="Name"]'),'Big party');assert.equal(await p.inputValue('input[aria-label="Ends"]'),'01:00');assert.equal(await p.inputValue(box),'');
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    await p.click('button:text-is("Save")');assert.match(await p.textContent('#app'),/Big party.*20:00–01:00/);
+    await p.click('button:text-is("Save")');assert.match(await p.textContent('#app'),/Big party.*8 pm – 1 am/);
     await p.click('button[aria-label="Change Big party"]');await p.click('button:text-is("Remove")');assert.match(await p.textContent('#app'),/Nothing planned/);await p.click('.toast button');assert.match(await p.textContent('#app'),/Big party/);
     await p.fill(box,'holiday today to fri');await p.press(box,'Enter');await p.click('nav >> text=Today');assert.match(await p.textContent('.status'),/Rest day/);assert.deepEqual(errs,[]);
   }finally{await b.close();await srv.close()}

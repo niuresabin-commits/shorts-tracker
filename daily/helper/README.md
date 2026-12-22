@@ -1,6 +1,6 @@
 # Mac helper (optional, off until you install it)
 
-**What it records:** once a minute, two things: the name of the front app (e.g. "Terminal") and how many seconds since you last touched the keyboard or mouse. Nothing else. No window titles, no web pages, no files, no screen, no keystrokes.
+**What it records:** once a minute, two things: the name of the front app (e.g. "Terminal") and how many seconds since you last touched the keyboard or mouse. Nothing else, unless you turn on website names (see the end). No window titles, no page contents, no files, no screen, no keystrokes.
 **Where it goes:** one text file on your Mac, `~/.daily-tracker/samples.log` (kept 30 days). It never leaves your Mac: the scripts contain no network commands (a test checks this).
 **Permissions:** none. It uses two tools already built into macOS, so no pop-ups and no admin password. Nothing is downloaded.
 **What it does with it:** `dt-export.sh` turns the samples into a calendar file. You pick that file in the app (Log tab → "Find time in a calendar file"). The app then shows "Found for you" with Add / Change / Dismiss. Nothing counts until you press Add.
@@ -43,10 +43,13 @@ Every ~10 minutes the helper refreshes one file, `~/DailyTracker/coding.ics` (th
 `apps.conf` can mark an app as `support`, e.g. `ChatGPT=support` and `Google Chrome=support`.
 - Time in a support app **within 10 minutes of** time in a counted app (like Claude) joins that coding session.
 - Time in a support app with no coding near it is **never added by itself**. Today asks "What was this?" and you tap Study, Research and so on, or "Not work".
-- The helper still only notes the app's name and idle seconds. It never sees websites, tabs or what you type.
+- The helper still only notes the app's name and idle seconds. It never sees what you type, and website names only if you turn them on (see below).
 - Games and every app not listed are never counted.
 
 ## How short pieces are counted (22 Dec)
 - Pieces of the same kind with at most 10 minutes between them count when together they reach 10 minutes. Each piece is written on its own, so breaks are never counted.
 - A short research tail right next to work belongs to that work. Unsorted time is written about 11 minutes after it ended, once it is certain.
 - `X-DT-SEEN` in the file is the time of the last recorded sample. The app uses it to warn you if recording stops.
+
+## Website names (off until you turn it on)
+`touch ~/.daily-tracker/sites.on` turns it on, `rm ~/.daily-tracker/sites.on` turns it off. While Chrome is in front and in use, `dt-site.sh` then notes the website's **name** (`youtube.com`) once a minute in `sites.log`, kept 3 days. The rest of the address is cut off before anything is written. Incognito windows are skipped. macOS asks once whether it may control Chrome. Names are used only to help you answer "What was this?".

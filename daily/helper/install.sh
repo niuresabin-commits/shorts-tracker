@@ -3,7 +3,7 @@
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd); DIR="$HOME/.daily-tracker"; PLIST="$HOME/Library/LaunchAgents/com.dailytracker.sample.plist"
 mkdir -p "$DIR" "$HOME/DailyTracker" "$HOME/Library/LaunchAgents"; chmod 700 "$DIR"
-cp "$HERE/dt-sample.sh" "$HERE/dt-export.sh" "$HERE/dt-check.sh" "$HERE/dt-apps.sh" "$DIR/"; [ -f "$DIR/apps.conf" ] || cp "$HERE/apps.conf" "$DIR/apps.conf"; chmod 755 "$DIR"/*.sh
+cp "$HERE/dt-sample.sh" "$HERE/dt-export.sh" "$HERE/dt-check.sh" "$HERE/dt-apps.sh" "$HERE/dt-site.sh" "$DIR/"; [ -f "$DIR/apps.conf" ] || cp "$HERE/apps.conf" "$DIR/apps.conf"; chmod 755 "$DIR"/*.sh
 cat > "$PLIST" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

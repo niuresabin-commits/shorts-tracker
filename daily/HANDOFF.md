@@ -68,7 +68,7 @@ Four parts: **how to use it**, **if something breaks**, **privacy check**, **swi
 | Passphrase and password | Never stored. The encryption key is kept on the device in a form that can't be copied out. Turning sync off deletes it. |
 | What stays on the device | Your log and settings (`dt1-…` keys), the sign-in token, and the link to the helper file. |
 | Old tracker data (`sp5`, `sp5-ms`, `sp5-inbox`) | Read once to bring your history over. **Never written.** Old app files unchanged since 20 Nov. |
-| Mac helper | Records the time, the front app's **name**, and idle seconds. No keystrokes, screenshots, window titles or website addresses. Uses built-in macOS tools only, with no permission pop-ups and no downloads. Its data stays on the Mac. |
+| Mac helper | Records the time, the front app's **name**, and idle seconds. If website names are turned on (owner said yes on 22 Dec), also the website's **name** in Chrome, e.g. `youtube.com`: never the page, never Incognito, deleted after 3 days. No keystrokes, screenshots or window titles. Built-in macOS tools only, no downloads. Website names leave the Mac only inside a "What was this?" question, through the encrypted sync, and disappear when you answer. They are never put in a downloaded backup. |
 | Links you click | No referrer is sent, and forms can't post anywhere. |
 | Search engines | The page is marked "noindex". |
 
@@ -100,3 +100,9 @@ Four parts: **how to use it**, **if something breaks**, **privacy check**, **swi
 - **When you are free:** the next 7 days. Orange = plans, blue = when you usually work (last 4 weeks), grey = free. Tap a day to read the free hours.
 - Holidays, trips and days away with no time become **days off**: they count as Rest, so the streak is protected. Tap a plan to change this, or to edit or remove it.
 - Today shows the next plan of the coming week. Plans sync and are in backups like everything else.
+
+## "What was this?" (22 Dec)
+- Says the day in words and uses am/pm, shows the websites with minutes, and what you logged just before or after.
+- **Not work** teaches the tracker; **Not sure** skips it and teaches nothing; **It was a mix** lets you answer per website. After two same answers for a website it suggests that answer.
+- Few minutes scattered over a long stretch are not asked about. Questions disappear after a day.
+- Turn website names off on the Mac: Terminal, `rm ~/.daily-tracker/sites.on`. On again: `touch ~/.daily-tracker/sites.on`. macOS permission: System Settings, Privacy & Security, Automation.

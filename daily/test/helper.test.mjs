@@ -52,9 +52,11 @@ test('missing files give a clear message and no output file content',()=>{
   assert.throws(()=>execFileSync('sh',[path.join(H,'dt-export.sh'),path.join(tmp,'nope.log'),CONF,'1'],{stdio:'pipe'}));
 });
 test('the helper scripts record only what they say, and talk to nothing',()=>{
-  const all=['dt-sample.sh','dt-export.sh','dt-check.sh','dt-apps.sh','install.sh','uninstall.sh'].map(f=>[f,fs.readFileSync(path.join(H,f),'utf8')]);
-  all.forEach(([f,t])=>{assert.doesNotMatch(t,/\b(curl|wget|nc|ssh|scp|rsync|osascript|screencapture|sudo|security|keychain|pbpaste|sqlite3|defaults)\b/,f+' uses something it should not');assert.doesNotMatch(t,/https?:\/\//,f)});
+  const all=['dt-sample.sh','dt-export.sh','dt-check.sh','dt-apps.sh','install.sh','uninstall.sh','dt-site.sh'].map(f=>[f,fs.readFileSync(path.join(H,f),'utf8')]);
+  all.forEach(([f,t])=>{t=f==='dt-site.sh'?t.replace('/usr/bin/osascript','').replace("'s,^https?://",''):t;assert.doesNotMatch(t,/\b(curl|wget|nc|ssh|scp|rsync|osascript|screencapture|sudo|security|keychain|pbpaste|sqlite3|defaults)\b/,f+' uses something it should not');assert.doesNotMatch(t,/https?:\/\//,f)});
   const s=all[0][1];assert.match(s,/echo "\$NOW\|\$APP\|\$IDLE"/);assert.doesNotMatch(s.replace(/#.*$/gm,''),/window|title|url|AXTitle|osascript/i);
+  const w=fs.readFileSync(path.join(H,'dt-site.sh'),'utf8');assert.match(w,/mode of front window is not "normal" then return ""/,'never Incognito');assert.doesNotMatch(w,/title|execute|javascript|source|>>/i);
+  assert.match(s,/-f "\$DIR\/sites\.on"/,'website names only when turned on');
   assert.match(fs.readFileSync(path.join(H,'install.sh'),'utf8'),/gui\/\$\(id -u\)/,'per-user agent, no admin');
 });
 test('helper file: adds exactly the minutes nothing covers; other calendars stay suggestions',()=>{
