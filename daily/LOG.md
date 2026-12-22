@@ -176,3 +176,10 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - App: an Unsorted block becomes a question on Today (only the part not already logged, last 3 days, newest 2 shown); one tap on a category adds it, "Not work" dismisses. Never added by itself.
 - Phone: arrive+leave at the gym (last 24 h) is added by itself with Undo; Settings -> "Gym from your iPhone" has the two links with Copy. Note on iOS Safari vs Home Screen app storage added to PHONE.md.
 - Tests: research.test.mjs; ui.test.mjs updated for the automatic gym add.
+
+## No lost minutes, and hard to break (22 Dec)
+- Fixed: duplicate "What was this?" questions; minutes lost where research turned into coding; everything lost when apps were switched often (pieces under 10 min).
+- The Mac's time is now added minute-exact: only the parts nothing covers, also while a timer runs. Deleted or shortened Mac time is remembered (`skip:`) and never returns.
+- One question per stretch of research, with real minutes only. Gym visits are also paired after a sync, and have one fixed id so two devices cannot add them twice.
+- New `core/health.js` (last seen / synced / backed up line, warnings) and `core/snap.js` (daily copies, automatic recovery, Bring back). Sync requests give up after 20 s instead of hanging.
+- Tests: reliable.test.mjs (incl. 25 random days through the real helper); 159/159 in 4 time zones.

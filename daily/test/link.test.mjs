@@ -1,4 +1,4 @@
-/* The remembered Mac-helper file: connect once, then coding time arrives by itself (undoable); wrong files refused; timer protects against double counting.
+/* The remembered Mac-helper file: connect once, then coding time arrives by itself (undoable); wrong files refused; time under a timer is never counted twice.
    The browser's file picker cannot be driven here, so a file in the browser's own private storage stands in for the chosen file (same handle type). */
 import test from 'node:test';import assert from 'node:assert/strict';
 import {pw,REPO,serve} from './helpers.mjs';
@@ -33,10 +33,10 @@ test('connect once, automatic adds, undo, timer guard, toggle, disconnect',async
     /* a new block arrives later */
     await put(p,'coding.ics',ics(B1,B2,B3));await p.evaluate(()=>window.__dt.checkLink());await p.waitForTimeout(150);
     assert.deepEqual(await p.evaluate(()=>window.__dt.log.live('span').filter(s=>s.src==='helper').map(s=>(s.end-s.start)/60000)),[15]);
-    /* a running timer blocks automatic adding (it would double count); after it ends, the block is added */
+    /* a running timer no longer stops automatic adding: time before the timer is added, time under it never is */
     await p.click('nav >> text=Today');await p.click('button:has-text("Start")');await p.waitForSelector('#clock');
     await put(p,'coding.ics',ics(B1,B2,B3,ev(4,'6T143000','6T145000')));await p.evaluate(()=>window.__dt.checkLink());await p.waitForTimeout(150);
-    assert.equal(await p.evaluate(()=>window.__dt.log.live('span').filter(s=>s.src==='helper').length),1);
+    assert.equal(await p.evaluate(()=>window.__dt.log.live('span').filter(s=>s.src==='helper').length),2);
     await p.click('button:has-text("Discard")');await p.evaluate(()=>window.__dt.checkLink());await p.waitForTimeout(150);
     assert.equal(await p.evaluate(()=>window.__dt.log.live('span').filter(s=>s.src==='helper').length),2);
     /* survives a reload, nothing doubles */

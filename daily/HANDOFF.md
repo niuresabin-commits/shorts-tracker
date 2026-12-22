@@ -19,7 +19,7 @@ Four parts: **how to use it**, **if something breaks**, **privacy check**, **swi
 ### Mac helper (automatic coding time)
 - Already installed. Once a minute it notes which app is in front and how long the Mac has been idle. Nothing else is noted.
 - Only the Claude app counts as development. Chrome and ChatGPT count as **research apps**: time in them joins a coding session when it is within 10 minutes of Claude time. Research with no coding near it is never added by itself: Today asks "What was this?" and you tap what it was. Websites are never tracked.
-- Away for 5 minutes or more = not working. Blocks shorter than 10 minutes are ignored.
+- Away for 5 minutes or more = not working. Short pieces with breaks of up to 10 minutes between them count together; the breaks themselves are never counted. If all the pieces together are under 10 minutes, they are ignored.
 - About every 10 minutes it writes `~/DailyTracker/coding.ics`.
 - **One-time step in Chrome on the Mac:** Settings → Mac helper → **Connect helper file** → choose `DailyTracker/coding.ics` in your home folder.
   - After that, finished blocks from the last 7 days are added by themselves. Nothing is added over time you already logged, and nothing is added while a timer is running. You can undo any of them.
@@ -48,6 +48,7 @@ Four parts: **how to use it**, **if something breaks**, **privacy check**, **swi
 
 ## 2. If something breaks
 1. Pull down to reload, or close the app and open it again.
+0. Look at the bottom of Today: it says when your Mac was last seen, when it last synced and when the last automatic copy was made. An orange box appears on Today if something has stopped.
 2. Mac blocks not showing up? Go to Settings → Mac helper. If it asks, tap the button once. Chrome sometimes asks again after a restart.
 3. Sync shows an error? Tap **Sync now**. If it says "signed out", sign in again (your passphrase stays the same).
 4. Data looks wrong? Use Log → Edit blocks. Every delete has an Undo.
@@ -87,3 +88,9 @@ Four parts: **how to use it**, **if something breaks**, **privacy check**, **swi
 5. **Streak:** when you're happy, press **Start counting from today**.
 6. **Make it official:** say "go ahead". The app is already live at the address above. Making it official only merges the build history into the main branch. The old app stays where it is as a backup.
 7. **Undo plan:** if anything goes wrong, open the old tracker. Its data is untouched.
+
+## Safety nets (22 Dec)
+- **Automatic copies:** one a day, the last 14 days, on each device. Settings → Your data → Bring back. If the saved data is ever damaged or missing, the newest copy is used by itself.
+- **These copies live on the device.** Losing a device is covered by sync, and by the backup file you download.
+- **Sync warning:** appears after 6 hours of failed syncing. A free Supabase project can be paused when unused: open supabase.com and wake it up there.
+- Time you delete or shorten yourself is never added back by the Mac helper.

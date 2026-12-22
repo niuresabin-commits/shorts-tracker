@@ -45,3 +45,8 @@ Every ~10 minutes the helper refreshes one file, `~/DailyTracker/coding.ics` (th
 - Time in a support app with no coding near it is **never added by itself**. Today asks "What was this?" and you tap Study, Research and so on, or "Not work".
 - The helper still only notes the app's name and idle seconds. It never sees websites, tabs or what you type.
 - Games and every app not listed are never counted.
+
+## How short pieces are counted (22 Dec)
+- Pieces of the same kind with at most 10 minutes between them count when together they reach 10 minutes. Each piece is written on its own, so breaks are never counted.
+- A short research tail right next to work belongs to that work. Unsorted time is written about 11 minutes after it ended, once it is certain.
+- `X-DT-SEEN` in the file is the time of the last recorded sample. The app uses it to warn you if recording stops.

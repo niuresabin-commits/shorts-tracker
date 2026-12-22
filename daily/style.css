@@ -98,3 +98,6 @@ button.logrow.tap:hover{background:var(--soft,#f6f6f6)}
 .blocks[open] summary{margin-bottom:6px}
 button.logrow.tap{align-items:center}
 .dl,.hl,.axis,.hax,.glass .lab{color:#52525b}.dl.today,.hl.today{color:var(--ink)}
+
+.warnbox{margin:14px 0 10px;padding:12px 14px;border-radius:12px;background:#fff4e5;color:#5c3200;font-size:15px;line-height:1.4}
+.health{margin:26px 0 4px;color:#6b6b70;font-size:13px;text-align:center}
