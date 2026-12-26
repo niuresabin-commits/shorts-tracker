@@ -106,3 +106,9 @@ Four parts: **how to use it**, **if something breaks**, **privacy check**, **swi
 - **Not work** teaches the tracker; **Not sure** skips it and teaches nothing; **It was a mix** lets you answer per website. After two same answers for a website it suggests that answer.
 - Few minutes scattered over a long stretch are not asked about. Questions disappear after a day.
 - Turn website names off on the Mac: Terminal, `rm ~/.daily-tracker/sites.on`. On again: `touch ~/.daily-tracker/sites.on`. macOS permission: System Settings, Privacy & Security, Automation.
+
+## Logged something by mistake? (26 Dec)
+- **Timer still running:** press **Cancel timer**. Nothing is saved.
+- **Forgot to stop:** Finish asks first when a timer ran over 3 hours: save it, "I stopped earlier", or cancel.
+- **Already saved:** Today shows **Last logged** under the timer (last 24 hours) with **Change** and **Remove**. Older ones: Log, Edit blocks, tap one, Delete.
+- Coding the Mac saw during a removed timer is added again by itself.

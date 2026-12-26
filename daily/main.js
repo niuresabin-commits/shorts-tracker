@@ -55,7 +55,10 @@ function currentCat(){const cs=cats();const t=T.current(log);if(t)return t.cat;i
   const since=Date.now()-14*864e5,use={};log.live('span').forEach(s=>{if(s.end>since&&s.end>s.start)use[s.cat]=(use[s.cat]||0)+(s.end-Math.max(s.start,since))});
   const top=cs.filter(c=>use[c.id]>0).sort((a,b)=>use[b.id]-use[a.id])[0];return top?top.id:cs.length?cs[0].id:null}
 function startTimer(agoMin){const c=currentCat();if(!c)return;const r=T.start(log,c,Date.now(),{agoMin});if(!r.ok)showToast(r.error);else{ui.set('cat',c);persist();draw()}}
-function finishTimer(){agoFor=null;const r=T.finish(log,Date.now());persist();reportFinish(r);draw()}
+/* a timer this long was often simply forgotten: ask before saving it */
+const LONG=3*3600;let askLong=false,lastEdit=null;
+function finishTimer(sure){const t=T.current(log);if(sure!==true&&T.running(log)&&T.elapsedSec(t,Date.now())>LONG){askLong=true;agoFor=null;return draw()}
+  askLong=false;agoFor=null;const r=T.finish(log,Date.now());persist();reportFinish(r);draw()}
 function reportFinish(r){if(!r.ok)return showToast(r.error);if(!r.spans.length)return showToast('Too short to save');const ids=r.spans.map(s=>s.id);showToast('Saved '+dur(r.seconds/3600),()=>{ids.forEach(i=>log.remove(i));persist();draw()})}
 function quickAdd(text){
   const r=parseQuick(text,Date.now(),cats());
@@ -294,6 +297,20 @@ function agoPicker(kind,now,maxMin=720){
     quick.length?h('div',{class:'chips',role:'group','aria-label':'Minutes ago'},quick.map(m=>h('button',{class:'chip',onclick:()=>go(m)},m<60?m+' min':dur(m/60)))):null,
     h('div',{class:'row'},inp,h('button',{class:'btn alt',onclick:custom},'OK'),h('button',{class:'link',onclick:()=>{agoFor=null;draw()}},'Cancel')));
 }
+function cancelTimer(){const old=T.current(log);if(!old)return;agoFor=null;askLong=false;T.discard(log);persist();showToast('Timer cancelled. Nothing was saved.',()=>{log.restore(old);persist();draw()});draw()}
+/* the last thing you logged yourself (last 24 hours), so a mistake can be fixed right here */
+function lastLogged(now){
+  const own=log.live('span').filter(s=>(s.src==='timer'||s.src==='quick')&&s.end>s.start&&s.end>now-864e5&&s.end<=now+6e4).sort((a,b)=>b.end-a.end),l=own[0];if(!l)return null;
+  const parts=l.src==='timer'&&l.rev===1?own.filter(s=>s.src==='timer'&&s.rev===1&&s.cat===l.cat&&s.ts===l.ts):[l];
+  return{parts,id:l.id,cat:l.cat,start:Math.min(...parts.map(x=>x.start)),end:l.end,ms:parts.reduce((a,x)=>a+x.end-x.start,0)};
+}
+function lastRow(now,cs){
+  const l=lastLogged(now);if(!l)return null;const names=catNames(log),nameOf=id=>names[id]||'Other';
+  if(lastEdit===l.id&&l.parts.length===1)return h('div',{class:'last'},timeEditor(l.parts[0],cs,nameOf,{onCancel:()=>{lastEdit=null;draw()},onSave:v=>{const o=l.parts[0],old={cat:o.cat,start:o.start,end:o.end};log.edit(o.id,v);lastEdit=null;persist();showToast('Saved',()=>{log.edit(o.id,old);persist();draw()});draw()}}));
+  return h('div',{class:'last'},h('div',{style:'min-width:0;overflow-wrap:anywhere'},'Last logged: '+nameOf(l.cat)+' '+dur(l.ms/36e5),h('div',{class:'sub'},dayWords(l.start,now)+', '+sayRange(l.start,l.end))),
+    h('div',{class:'row',style:'gap:14px'},l.parts.length===1?h('button',{class:'link',onclick:()=>{lastEdit=l.id;draw()}},'Change'):null,
+      h('button',{class:'link','aria-label':'Remove '+nameOf(l.cat)+' '+dur(l.ms/36e5),onclick:()=>{l.parts.forEach(x=>log.remove(x.id));persist();showToast('Removed '+dur(l.ms/36e5)+' of '+nameOf(l.cat),()=>{l.parts.forEach(x=>log.restore(x));persist();draw()});draw()}},'Remove')));
+}
 function timerBlock(now){
   const t=T.current(log),cs=cats(),sel=currentCat();
   const box=h('div',{class:'timer'});
@@ -301,11 +318,12 @@ function timerBlock(now){
     const cat=cs.find(c=>c.id===t.cat),run=T.running(log);
     const long=run&&T.elapsedSec(t,now)>2*3600;
     box.append(h('h2',{class:'lab'},(cat?cat.n:'Timer')+(run?'':' · paused')),long?h('div',{class:'sub',style:'margin-bottom:6px'},'Running a long time. Forgot to stop? Use “I stopped earlier”.'):'',h('div',{class:'clock',id:'clock','data-live':run?'1':''},clock(T.elapsedSec(t,now))),
-      h('div',{class:'row',style:'margin-top:12px'},
+      askLong&&run?h('div',{class:'ago'},h('div',null,dur(T.elapsedSec(t,now)/3600)+' of '+(cat?cat.n:'this')+'. Is that right?'),h('div',{class:'row',style:'margin-top:10px'},
+        h('button',{class:'btn',onclick:()=>finishTimer(true)},'Yes, save it'),h('button',{class:'btn alt',onclick:()=>{askLong=false;agoFor='stop';draw()}},'I stopped earlier'),h('button',{class:'btn alt',onclick:cancelTimer},'Cancel timer'),h('button',{class:'link',onclick:()=>{askLong=false;draw()}},'Keep running'))):h('div',{class:'row',style:'margin-top:12px'},
         run?h('button',{class:'btn alt',onclick:()=>change(()=>T.pause(log))},'Pause'):h('button',{class:'btn alt',onclick:()=>change(()=>T.resume(log))},'Resume'),
-        h('button',{class:'btn',onclick:finishTimer},'Finish'),
+        h('button',{class:'btn',onclick:()=>finishTimer()},'Finish'),
         h('button',{class:'link','aria-expanded':String(agoFor==='stop'),onclick:()=>{agoFor=agoFor==='stop'?null:'stop';draw()}},'I stopped earlier'),
-        h('button',{class:'link',onclick:()=>{const old=T.current(log);if(!old)return;agoFor=null;T.discard(log);persist();showToast('Timer discarded',()=>{log.restore(old);persist();draw()});draw()}},'Discard')),agoFor==='stop'?agoPicker('stop',now,T.elapsedSec(t,now)/60):'');
+        h('button',{class:'link',onclick:cancelTimer},'Cancel timer')),agoFor==='stop'?agoPicker('stop',now,T.elapsedSec(t,now)/60):'');
   }else{
     box.append(h('h2',{class:'lab'},'Timer'),
       h('div',{class:'chips',role:'group','aria-label':'Category'},cs.map(c=>h('button',{class:'chip','aria-pressed':String(c.id===sel),onclick:()=>{selCat=c.id;ui.set('cat',c.id);draw()}},c.n))),
@@ -316,6 +334,7 @@ function timerBlock(now){
   const go=()=>{if(quickAdd(inp.value))inp.value=''};
   inp.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
   box.append(h('div',{class:'add'},inp,h('button',{class:'btn alt',onclick:go},'Add')),h('div',{class:'err',role:'status'},addMsg));
+  if(!t){askLong=false;const r=lastRow(now,cs);if(r)box.append(r)}
   return box;
 }
 function goalRow(g,today){

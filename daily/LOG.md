@@ -193,3 +193,8 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - Day in words, am/pm across the app, websites with minutes, context before/after, Not sure, It was a mix, learning per website (stored as a scrambled id), scattered bits not asked, questions expire after a day.
 - Helper: optional `dt-site.sh` (owner agreed to website names); separate `sites.log`, 3 days; exporter adds `X-DT-SITES` to questions only.
 - Tests: sites.test.mjs.
+
+## Mistakes are easy to fix (26 Dec) — owner forgot to stop the timer and logged 4 h by accident
+- "Discard" is now "Cancel timer"; Finish asks when a timer ran over 3 h; "Last logged" row with Change / Remove on Today.
+- A Mac block that was only partly free is looked at again later, so removing a wrong timer brings back all the real time under it.
+- Tests: mistake.test.mjs.

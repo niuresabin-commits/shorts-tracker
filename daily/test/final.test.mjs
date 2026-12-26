@@ -51,7 +51,7 @@ test('monkey on imported history: 4 seeds x 200 random actions incl. Log taps, e
         else if(x<.82)await p.clock.fastForward(Math.floor(R()*5*3600e3));
         else if(x<.88){await p.reload();await p.waitForSelector('#app *')}
         else await p.locator('nav >> text='+['Today','Week','Plan','Log','Settings'][Math.floor(R()*5)]).click({timeout:800});
-      }catch(e){if(!/Timeout|detached|Execution context|closed|not attached|not an <input>|Malformed value/.test(e.message))throw e}
+      }catch(e){if(!/Timeout|detached|Execution context|closed|not attached|not visible|not an <input>|Malformed value/.test(e.message))throw e}
       if(step%20===19)await check(p,'seed '+seed+' step '+step);
     }
     const ev=await p.evaluate(()=>JSON.parse(localStorage.getItem('dt1-events')));
