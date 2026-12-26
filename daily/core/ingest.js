@@ -116,6 +116,8 @@ function addFromHelper(log,e,id,area,now){
   const spans=uncovered(log,e.start,e.end,now,MIN_PART).map(([start,end])=>ev('span',{cat:c,start,end,src:'helper'},now));
   if(!spans.length)return[];
   spans.forEach(s=>log.add(s));
+  /* partly covered by something you logged: look again later, in case you remove that (a forgotten timer) */
+  if(spans.reduce((a,s)=>a+s.end-s.start,0)<e.end-e.start-MIN_PART)return spans;
   if(!log.m.has(id))log.add(ev('suggestion',{id,src:'helper',cat:c,start:e.start,end:e.end},now));log.remove(id,now);      /* handled: this exact block never comes back */
   return spans;
 }

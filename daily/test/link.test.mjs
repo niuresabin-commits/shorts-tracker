@@ -37,7 +37,7 @@ test('connect once, automatic adds, undo, timer guard, toggle, disconnect',async
     await p.click('nav >> text=Today');await p.click('button:has-text("Start")');await p.waitForSelector('#clock');
     await put(p,'coding.ics',ics(B1,B2,B3,ev(4,'6T143000','6T145000')));await p.evaluate(()=>window.__dt.checkLink());await p.waitForTimeout(150);
     assert.equal(await p.evaluate(()=>window.__dt.log.live('span').filter(s=>s.src==='helper').length),2);
-    await p.click('button:has-text("Discard")');await p.evaluate(()=>window.__dt.checkLink());await p.waitForTimeout(150);
+    await p.click('button:has-text("Cancel timer")');await p.evaluate(()=>window.__dt.checkLink());await p.waitForTimeout(150);
     assert.equal(await p.evaluate(()=>window.__dt.log.live('span').filter(s=>s.src==='helper').length),2);
     /* survives a reload, nothing doubles */
     await p.reload();await p.waitForSelector('.status');await p.waitForTimeout(300);
