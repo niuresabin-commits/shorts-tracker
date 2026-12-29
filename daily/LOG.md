@@ -198,3 +198,8 @@ Research first (summary): correlation tools (Exist.io) say outright that a stron
 - "Discard" is now "Cancel timer"; Finish asks when a timer ran over 3 h; "Last logged" row with Change / Remove on Today.
 - A Mac block that was only partly free is looked at again later, so removing a wrong timer brings back all the real time under it.
 - Tests: mistake.test.mjs.
+
+## Gym visits cannot vanish (29 Dec) — owner's automation ran but no visit appeared
+- Found: GPS wobble (leave right after arrive), a double arrive, or one missing signal lost the visit silently; and Safari without sync kept it to itself.
+- Now: wobble merges into one visit, a visit grows if you were still there, half a visit is asked about, the link confirms "Saved", Safari without sync warns. A timer running through the gym leaves gym time out; time already logged as something else still ticks the visit.
+- Not verified on a real iPhone. Tests: gym.test.mjs.

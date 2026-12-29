@@ -33,7 +33,10 @@ export function finish(log,now=Date.now(),{endMs=null}={}){
   }else if(endMs!=null){
     if(endMs<last[0])return{ok:false,error:'The stop time is before the start.'};last[1]=Math.min(endMs,now);
   }
-  const spans=[];segs.forEach((g,i)=>{if(g[1]>g[0]&&g[1]-g[0]>=1000){const s=ev('span',{cat:t.cat,start:g[0],end:g[1],src:'timer',part:i},now);spans.push(s)}});
+  /* time your phone already logged as the gym (while a forgotten timer ran) is left out, so it never counts twice */
+  const gym=log.live('span').filter(s=>s.src==='phone'&&s.end>s.start).sort((a,b)=>a.start-b.start);
+  const cut=segs.flatMap(([a,b])=>{const out=[];gym.forEach(g=>{if(g.end<=a||g.start>=b)return;if(g.start>a)out.push([a,g.start]);a=g.end});if(b>a)out.push([a,b]);return out});
+  const spans=[];cut.forEach((g,i)=>{if(g[1]>g[0]&&g[1]-g[0]>=1000){const s=ev('span',{cat:t.cat,start:g[0],end:g[1],src:'timer',part:i},now);spans.push(s)}});
   spans.forEach(s=>log.add(s));log.remove(t.id,now);
   return{ok:true,spans,seconds:spans.reduce((a,s)=>a+(s.end-s.start)/1000,0)};
 }

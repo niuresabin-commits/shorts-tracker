@@ -153,19 +153,53 @@ export function recordSignal(log,sig,now=Date.now()){
   if(!sig)return false;const id='sig:'+sig.type+':'+sig.place+':'+Math.floor(now/60000);   /* the same link opened twice in a minute counts once */
   if(log.m.has(id))return false;log.add(ev('signal',{id,type:sig.type,place:sig.place,at:now},now));return true;
 }
-/* an arrive followed by a leave at the same place (under 8 hours apart) is a visit */
+/* visits from the signals. Phones wobble at the door, so: a second arrive changes nothing, a leave followed by another arrive within 15 minutes
+   (or by another leave) is the same visit, and a leave within 5 minutes of arriving does not end it. */
+export function visits(log,now=Date.now()){
+  const out=[],cur={},M=6e4;
+  log.live('signal').filter(s=>s.at>now-3*864e5&&s.at<=now+M).sort((a,b)=>a.at-b.at).forEach(s=>{
+    let v=cur[s.place];
+    if(s.type==='arrive'){
+      if(v&&((v.end==null&&s.at-v.start<=3*60*M)||(v.end!=null&&(s.at-v.end<=15*M))))return;
+      out.push(cur[s.place]={place:s.place,start:s.at,end:null});return}
+    const ok=v&&s.at-v.start<=(v.end==null?8:4)*60*M&&(v.end==null||v.end-v.start<5*M||s.at-v.end<=60*M);
+    if(ok){if(s.at>v.start)v.end=s.at}else out.push(cur[s.place]={place:s.place,start:null,end:s.at});
+  });
+  return out;
+}
+const gymLike=(log,area)=>{const g={};log.live('config').forEach(c=>(c.cats||[]).forEach(x=>{g[x.id]=x.area}));return s=>(g[s.cat]||guessArea(s.cat,s.cat))===area};
+const dayKey=ms=>{const d=new Date(ms),p=n=>(n<10?'0':'')+n;return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
 export function pairSignals(log,now=Date.now(),{auto=false,added=[]}={}){
-  const sigs=log.live('signal').sort((a,b)=>a.at-b.at),open={};let made=0;
-  sigs.forEach(s=>{
-    if(s.type==='arrive'){open[s.place]=s;return}
-    const a=open[s.place];if(!a)return;delete open[s.place];
-    if(s.at-a.at>8*3600e3||s.at<=a.at)return;
-    const area=guessArea(s.place,'');if(area==='other')return;
-    const id='S:sig:'+s.place+':'+a.at;
-    if(suggest(log,{id,src:'phone',start:a.at,end:s.at,area,note:'At '+s.place},now)){made++;
-      if(auto&&s.at>=now-864e5){const r=accept(log,id,{},now);if(r.ok)added.push(Object.assign({place:s.place},r.span))}}   /* your phone said you were there: no tap needed (Undo is offered) */
+  let made=0;
+  visits(log,now).forEach(v=>{
+    if(v.start==null||v.end==null||v.end-v.start<MIN_MS)return;const area=guessArea(v.place,'');if(area==='other')return;
+    const id='S:sig:'+v.place+':'+v.start,pid='P:'+id,old=log.get(pid),sg=log.get(id);
+    /* still there after all: make the visit longer, unless you changed it yourself */
+    if(old){if(old.sigEnd===old.end&&old.start===v.start&&v.end>old.end){log.edit(pid,{end:v.end,sigEnd:v.end},now);made++}return}
+    if(sg){if(v.end>sg.end){log.edit(id,{end:v.end},now);made++}return}
+    if(log.m.has(id)||log.m.has(pid))return;
+    const mine=gymLike(log,area),hit=log.live('span').filter(s=>s.start<v.end&&s.end>v.start);if(hit.some(s=>mine(s)&&(s.src==='phone'||Math.min(s.end,v.end)-Math.max(s.start,v.start)>=(v.end-v.start)/2)))return;      /* already logged */
+    if(overlapFraction(log,v.start,v.end)>=.5){       /* the time is already logged as something else (a forgotten timer): never count it twice, but the visit still counts */
+      const cfg=log.get('cfg:v1'),g=((cfg&&cfg.goals)||[{id:'gym',area:'gym',kind:'visits'}]).find(g=>g.area===area&&g.kind==='visits'),day=dayKey(v.start);
+      if(auto&&g&&!log.m.has('done:'+g.id+':'+day)){log.put(ev('done',{id:'done:'+g.id+':'+day,goal:g.id,day},now));made++}return}
+    if(suggest(log,{id,src:'phone',start:v.start,end:v.end,area,note:'At '+v.place},now)){made++;
+      if(auto&&v.end>=now-864e5){const r=accept(log,id,{},now);if(r.ok){log.edit(r.span.id,{sigEnd:v.end},now);added.push(Object.assign({place:v.place},r.span))}}}   /* your phone said you were there: no tap needed (Undo is offered) */
   });
   return made;
+}
+/* only half of a visit was heard (last 24 hours): ask how long it was instead of losing it */
+export function halfVisits(log,now=Date.now()){
+  return visits(log,now).filter(v=>{
+    const at=v.start??v.end;if(at<now-864e5)return false;const area=guessArea(v.place,'');if(area==='other')return false;
+    if(v.start!=null&&v.end!=null?v.end-v.start>=MIN_MS||now-v.end<10*6e4:v.end==null&&now-v.start<3*3600e3)return false;
+    const id='S:half:'+v.place+':'+at;v.id=id;v.at=at;v.known=v.start!=null&&v.end==null?'arrive':'leave';if(v.known==='leave')v.at=v.end;if(log.get(id))return false;
+    const mine=gymLike(log,area),day=dayKey(at);return !log.live('span').some(s=>mine(s)&&dayKey(s.start)===day)&&!log.live('done').some(d=>d.day===day&&d.goal===area);
+  });
+}
+const closeHalf=(log,v,now)=>log.put(ev('metric',{id:v.id,name:'half'},now));      /* removing this record asks again */
+export function answerHalf(log,v,minutes,now=Date.now()){
+  if(!minutes){closeHalf(log,v,now);return{ok:true,span:null}}const c=(catForArea(log,guessArea(v.place,''))||{}).id;if(!c)return{ok:false,error:'You have no category for this.'};
+  const len=minutes*6e4,start=v.known==='arrive'?v.at:v.at-len,span=ev('span',{id:'P:'+v.id,cat:c,start,end:Math.min(now,start+len),src:'phone'},now);closeHalf(log,v,now);log.put(span);return{ok:true,span};
 }
 
 /* ---------- decisions ---------- */

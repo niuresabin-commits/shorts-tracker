@@ -12,7 +12,7 @@ import {parseQuick,catsFromLog} from './core/quickadd.js';
 import {ev} from './core/events.js';
 import {clock,dur,num1,longDate,hhmm,say,sayMs,sayRange,dayWords} from './core/format.js';
 import {noticed,weeklyReview} from './core/insights.js';
-import {pending,accept,dismiss,importICS,isHelperFile,parseSignal,recordSignal,pairSignals,askParts,askSites,usual,guess,learn,mainSites,acceptSplit,noteSkip,dropSkip,helperSeen} from './core/ingest.js';
+import {pending,accept,dismiss,importICS,isHelperFile,parseSignal,recordSignal,pairSignals,halfVisits,answerHalf,askParts,askSites,usual,guess,learn,mainSites,acceptSplit,noteSkip,dropSkip,helperSeen} from './core/ingest.js';
 import {parsePlan,addPlan,upcoming,keepPast,clashes,outlook,DAY_FROM} from './core/plans.js';
 import {health,ago} from './core/health.js';
 import {snapList,snapGet,snapSave,bringBack} from './core/snap.js';
@@ -164,6 +164,20 @@ async function useCopy(day){
   persist();showToast('Brought back '+back.length+(back.length===1?' record':' records'),()=>{back.forEach(e=>log.remove(e.id));persist();draw()});
 }
 /* arrive + leave from your phone become a visit; also after a sync, because the phone may have sent them to another browser */
+/* the phone link opens in Safari, which keeps its own data: say clearly whether a signal can reach the app */
+const inTab=()=>!(navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)),isPhone=()=>/iPhone|iPad|Android/i.test(navigator.userAgent);
+function phoneWarn(now){
+  const c=syncCfg();if((c&&c.on&&!/signed out|passphrase again/i.test(c.err||''))||!inTab()||!isPhone()||!log.live('signal').some(s=>s.at>now-7*864e5))return null;
+  return h('div',{class:'warnbox',role:'status'},'Your gym visit was saved, but only in this browser. Turn on sync here so it reaches your app. ',h('button',{class:'link',style:'color:inherit',onclick:()=>{tab='settings';draw();const i=root.querySelector('input[aria-label="Email"]');if(i)i.scrollIntoView({block:'center'})}},'Turn on sync'));
+}
+function halfCard(now){
+  const v=halfVisits(log,now).pop();if(!v)return null;
+  const go=m=>{const r=answerHalf(log,v,m);persist();if(!r.ok)showToast(r.error);else if(r.span)showToast('Added '+dur(m/60)+' at the '+v.place,()=>{log.remove(r.span.id);log.remove(v.id);persist();draw()});else showToast('OK, nothing added',()=>{log.remove(v.id);persist();draw()});draw()};
+  return h('section',null,h('h2',{class:'lab'},'Found for you'),h('div',{class:'goal'},h('div',{class:'n'},'How long were you at the '+v.place+'?'),
+    h('div',{class:'sub'},dayWords(v.at,now)+': your phone said you '+(v.known==='arrive'?'arrived at ':'left at ')+sayMs(v.at)+', but not when you '+(v.known==='arrive'?'left.':'arrived.')),
+    h('div',{class:'chips',role:'group','aria-label':'How long'},[45,60,75,90,100,120].map(m=>h('button',{class:'chip',onclick:()=>go(m)},dur(m/60)))),
+    h('div',{class:'row'},h('button',{class:'link',onclick:()=>go(0)},'I was not there'))));
+}
 function pairPhone(){
   const got=[],n=pairSignals(log,Date.now(),{auto:autoOn(),added:got});if(n)persist();
   if(got.length){const tot=got.reduce((a,x)=>a+(x.end-x.start),0);setTimeout(()=>showToast('Added '+dur(tot/3600000)+' from your phone ('+got[0].place+')',()=>{got.forEach(x=>log.remove(x.id));persist();draw()}),600)}
@@ -370,12 +384,12 @@ function reviewCard(today,now){
 function todayView(now,today){
   const plan=planFor(log,today,now),st=streak(log,today,now),cs=consistency(log,today,now);
   const next=plan.focus.length?plan.goals.find(g=>g.id===plan.focus[0]):null;
-  return h('div',null,header(now,today,plan,st,cs),statusBlock(plan,st),healthWarn(now),
+  return h('div',null,header(now,today,plan,st,cs),statusBlock(plan,st),healthWarn(now),phoneWarn(now),
     next&&!plan.floor.paused?h('div',{class:'sub'},'Next: '+next.n+(next.kind==='time'?' · '+dur(next.todayLeft):'')):null,
     (()=>{const p=upcoming(log,now).find(p=>p.day<=addk(today,7));return p?h('button',{class:'soon',onclick:()=>{tab='plan';draw();window.scrollTo(0,0)}},'Coming up: '+p.n+' · '+planWhen(p,today)):null})(),
     (()=>{const n=noticedNow(today,now);return n.length?h('p',{class:'noticed'},n[0].text):null})(),
     reviewCard(today,now),
-    linkAsk(),suggestBlock(now),
+    linkAsk(),halfCard(now),suggestBlock(now),
     h('section',null,timerBlock(now)),
     h('section',null,h('h2',{class:'lab'},'This week'),plan.goals.map(g=>goalRow(g,today))),healthLine(now));
 }
@@ -598,7 +612,7 @@ try{
   let had=false;try{had=Array.isArray(JSON.parse(ls.getItem(K.events)))}catch(e){}
   const r=firstRun(ls);log=r.log;meta=r.meta;
   if(ensureCats(log))persist();
-  const sig=parseSignal(location.search);if(sig){recordSignal(log,sig);try{history.replaceState(null,'',location.pathname)}catch(e){}persist()}
+  const sig=parseSignal(location.search);if(sig){recordSignal(log,sig);setTimeout(()=>{if(!toast)showToast((sig.type==='arrive'?'Arrived at':'Left')+' the '+sig.place+' at '+sayMs(Date.now())+'. Saved.')},900);try{history.replaceState(null,'',location.pathname)}catch(e){}persist()}
   pairPhone();
   window.__dt={get log(){return log},draw,flush,startTimer,quickAdd,checkLink,syncNow,autoCopy,addPlanText};
   checkLink();
