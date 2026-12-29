@@ -112,3 +112,8 @@ Four parts: **how to use it**, **if something breaks**, **privacy check**, **swi
 - **Forgot to stop:** Finish asks first when a timer ran over 3 hours: save it, "I stopped earlier", or cancel.
 - **Already saved:** Today shows **Last logged** under the timer (last 24 hours) with **Change** and **Remove**. Older ones: Log, Edit blocks, tap one, Delete.
 - Coding the Mac saw during a removed timer is added again by itself.
+
+## Gym visit missing? (29 Dec)
+1. The phone opens the gym link in **Safari**, which keeps its own data, separate from the Home Screen app. Open the tracker in Safari: if it says the visit is "only in this browser", turn on sync there. Safari may clear a site's data after about a week without a tap on the page, which also turns sync off, so tap the page now and then.
+2. If only the arrival or only the leaving was heard, Today asks "How long were you at the gym?".
+3. Always works: type `gym 1h 40m` on Today.
